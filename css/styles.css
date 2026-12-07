@@ -308,36 +308,147 @@ body.zen-mode .main-stage {
   animation: introFloat 3.6s ease-in-out infinite;
 }
 
-.intro-kanji {
-  font-family: var(--font-jp);
-  font-size: 0.95rem;
-  letter-spacing: 0.45em;
-  color: var(--accent-1);
-  opacity: 0.85;
-  margin-bottom: 22px;
+.intro-call-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(74, 222, 128, 0.36);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #86efac;
+  margin-bottom: 26px;
+  box-shadow: 0 0 24px rgba(34, 197, 94, 0.22);
 }
 
-.intro-ring {
-  width: 78px;
-  height: 78px;
-  margin: 0 auto 22px;
+.intro-call-dot {
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.14);
-  border-top-color: var(--accent-1);
-  border-right-color: var(--accent-2);
+  background: #4ade80;
+  box-shadow: 0 0 12px #4ade80;
+  animation: pulseGlow 1.2s ease-in-out infinite;
+}
+
+.intro-call-wrap {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  margin: 0 auto 26px;
   display: grid;
   place-items: center;
-  box-shadow: 0 0 36px var(--accent-glow);
-  animation: spinSlow 4.5s linear infinite;
 }
 
-.intro-ring-core {
-  width: 24px;
-  height: 24px;
+.intro-sonar {
+  position: absolute;
+  inset: 0;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
-  box-shadow: 0 0 20px var(--accent-1);
-  animation: pulseScale 1.8s ease-in-out infinite;
+  border: 2px solid rgba(74, 222, 128, 0.72);
+  opacity: 0;
+}
+
+.intro-sonar-2 {
+  border-color: rgba(255, 126, 182, 0.62);
+}
+
+/* Audio-synced ringing state (1.21s full phone buzz ON / 1.05s calm rest!) */
+.intro-splash.is-ringing .intro-sonar-1 {
+  animation: callSonar 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.intro-splash.is-ringing .intro-sonar-2 {
+  animation: callSonar 1.2s cubic-bezier(0.22, 1, 0.36, 1) 0.32s forwards;
+}
+
+.intro-splash.is-ringing .intro-call-btn {
+  animation: callBtnBuzz 0.11s linear infinite;
+  box-shadow:
+    0 0 54px rgba(74, 222, 128, 0.9),
+    0 0 26px rgba(255, 126, 182, 0.45),
+    0 12px 30px rgba(0, 0, 0, 0.45),
+    inset 0 2px 12px rgba(255, 255, 255, 0.45);
+}
+
+.intro-splash.is-ringing .intro-phone-svg {
+  animation: phoneIconBuzz 0.12s linear infinite;
+}
+
+/* Fallback animation ONLY when browser blocks autoplay before first click */
+.intro-splash.ring-fallback .intro-sonar-1 {
+  animation: callSonar 1.94s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.intro-splash.ring-fallback .intro-sonar-2 {
+  animation: callSonar 1.94s cubic-bezier(0.22, 1, 0.36, 1) 0.35s infinite;
+}
+
+.intro-splash.ring-fallback .intro-phone-svg {
+  animation: phoneIconRing 1.94s ease-in-out infinite;
+}
+
+.intro-call-btn {
+  position: relative;
+  z-index: 2;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #22c55e 0%, #10b981 55%, #14b8a6 100%);
+  color: #ffffff;
+  border: 2px solid rgba(255, 255, 255, 0.32);
+  box-shadow:
+    0 0 32px rgba(34, 197, 94, 0.52),
+    0 12px 30px rgba(0, 0, 0, 0.45),
+    inset 0 2px 10px rgba(255, 255, 255, 0.35);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+
+.intro-splash:hover .intro-call-btn {
+  transform: scale(1.09);
+  box-shadow:
+    0 0 52px rgba(74, 222, 128, 0.85),
+    0 0 28px rgba(255, 126, 182, 0.45),
+    0 14px 34px rgba(0, 0, 0, 0.5);
+}
+
+.intro-phone-svg {
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.3));
+}
+
+@keyframes callBtnBuzz {
+  0%   { transform: translate3d(0, 0, 0) scale(1.06); }
+  25%  { transform: translate3d(-3px, -1px, 0) scale(1.07); }
+  50%  { transform: translate3d(3px, 1px, 0) scale(1.06); }
+  75%  { transform: translate3d(-2px, 2px, 0) scale(1.07); }
+  100% { transform: translate3d(0, 0, 0) scale(1.06); }
+}
+
+@keyframes phoneIconBuzz {
+  0%   { transform: rotate(-14deg) scale(1.06); }
+  50%  { transform: rotate(14deg) scale(1.06); }
+  100% { transform: rotate(-14deg) scale(1.06); }
+}
+
+@keyframes phoneIconRing {
+  0%, 44%, 100% { transform: rotate(0deg) scale(1); }
+  5%  { transform: rotate(-15deg) scale(1.06); }
+  10% { transform: rotate(15deg) scale(1.06); }
+  15% { transform: rotate(-14deg) scale(1.06); }
+  20% { transform: rotate(14deg) scale(1.06); }
+  25% { transform: rotate(-12deg) scale(1.05); }
+  30% { transform: rotate(12deg) scale(1.05); }
+  36% { transform: rotate(-7deg) scale(1.02); }
+  41% { transform: rotate(0deg) scale(1); }
+}
+
+@keyframes callSonar {
+  0% { transform: scale(0.88); opacity: 0.78; }
+  100% { transform: scale(2.05); opacity: 0; }
 }
 
 .intro-jp {
@@ -1739,6 +1850,251 @@ body.zen-mode .main-stage {
   background: transparent;
   color: var(--text-muted);
   margin-left: auto;
+}
+
+/* ==========================================================================
+   SAYONARA ANIME ENDING FINALE OVERLAY
+   ========================================================================== */
+.sayonara-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at center, rgba(16, 10, 28, 0.45) 0%, rgba(5, 4, 12, 0.88) 100%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1), background 0.9s ease;
+}
+
+.sayonara-overlay.active {
+  opacity: 1;
+}
+
+.sayonara-letterbox {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 11vh;
+  background: #030308;
+  z-index: 204;
+  transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sayonara-bar-top {
+  top: 0;
+  transform: translateY(-100%);
+}
+
+.sayonara-bar-bottom {
+  bottom: 0;
+  transform: translateY(100%);
+}
+
+.sayonara-overlay.active .sayonara-bar-top,
+.sayonara-overlay.active .sayonara-bar-bottom {
+  transform: translateY(0);
+}
+
+.sayonara-stage {
+  position: relative;
+  z-index: 202;
+  text-align: center;
+  padding: 24px;
+  transition: opacity 0.65s ease, transform 0.85s cubic-bezier(0.22, 1, 0.36, 1), filter 0.65s ease;
+}
+
+.sayonara-jp {
+  font-family: var(--font-jp);
+  font-size: clamp(2.4rem, 7vw, 4.8rem);
+  font-weight: 900;
+  letter-spacing: 0.22em;
+  color: #fff;
+  text-shadow:
+    0 0 24px rgba(255, 148, 200, 0.85),
+    0 0 60px rgba(255, 126, 182, 0.55),
+    0 4px 28px rgba(0, 0, 0, 0.8);
+}
+
+.sayonara-jp span {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(22px) scale(0.86);
+  filter: blur(8px);
+  transition: opacity 0.55s ease, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), filter 0.55s ease;
+}
+
+.sayonara-overlay.active .sayonara-jp span {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  filter: blur(0);
+}
+
+.sayonara-overlay.active .sayonara-jp span:nth-child(1) { transition-delay: 0.05s; }
+.sayonara-overlay.active .sayonara-jp span:nth-child(2) { transition-delay: 0.14s; }
+.sayonara-overlay.active .sayonara-jp span:nth-child(3) { transition-delay: 0.24s; }
+.sayonara-overlay.active .sayonara-jp span:nth-child(4) { transition-delay: 0.34s; }
+.sayonara-overlay.active .sayonara-jp span:nth-child(5) { transition-delay: 0.44s; }
+.sayonara-overlay.active .sayonara-jp span:nth-child(6) { transition-delay: 0.54s; }
+
+.sayonara-en {
+  margin-top: 14px;
+  font-family: var(--font-display);
+  font-size: clamp(1rem, 2.5vw, 1.5rem);
+  font-weight: 700;
+  letter-spacing: 0.55em;
+  text-indent: 0.55em;
+  background: linear-gradient(90deg, #fff, #ffb7d5, #7dd3fc, #fff);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity 0.65s ease 0.4s, transform 0.65s ease 0.4s;
+  animation: shimmerText 3.2s linear infinite;
+}
+
+.sayonara-overlay.active .sayonara-en {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.sayonara-line {
+  width: 0;
+  height: 1.5px;
+  margin: 18px auto 14px;
+  background: linear-gradient(90deg, transparent, #ff9ed2, #ffffff, #7dd3fc, transparent);
+  box-shadow: 0 0 14px rgba(255, 158, 210, 0.8);
+  transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.45s;
+}
+
+.sayonara-overlay.active .sayonara-line {
+  width: min(320px, 68vw);
+}
+
+.sayonara-sub {
+  font-family: var(--font-jp);
+  font-size: 0.9rem;
+  letter-spacing: 0.28em;
+  color: rgba(255, 228, 240, 0.82);
+  opacity: 0;
+  transition: opacity 0.6s ease 0.65s;
+}
+
+.sayonara-overlay.active .sayonara-sub {
+  opacity: 1;
+}
+
+/* White anime storyboard flash at 07:24.64 */
+.sayonara-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 210;
+  background: radial-gradient(circle at center, #ffffff 0%, #ffe4f2 60%, #ffb7d5 100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+.sayonara-overlay.flashing .sayonara-flash {
+  opacity: 0.96;
+}
+
+/* Closing / Power-Off Curtain (shown cleanly if browser blocks window.close()) */
+.sayonara-overlay.closing {
+  background: #020206;
+  backdrop-filter: blur(24px);
+}
+
+.sayonara-overlay.closing .sayonara-stage {
+  opacity: 0;
+  transform: scale(1.08);
+  filter: blur(12px);
+}
+
+.sayonara-closed-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 205;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: #020206;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.9s ease;
+}
+
+.sayonara-overlay.closed .sayonara-closed-screen {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.sayonara-closed-jp {
+  font-family: var(--font-jp);
+  font-size: 1.35rem;
+  letter-spacing: 0.35em;
+  color: rgba(255, 198, 224, 0.72);
+}
+
+.sayonara-closed-sub {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.45em;
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.sayonara-reopen-btn {
+  margin-top: 22px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+.sayonara-reopen-btn:hover {
+  color: #fff;
+  border-color: var(--accent-1);
+  background: rgba(255, 126, 182, 0.16);
+}
+
+/* Incoming call phone vibration on the profile card before Sayonara */
+.profile-card.card-vibrating {
+  animation: phoneCardBuzz 0.11s linear infinite !important;
+  border-color: rgba(255, 148, 200, 0.85) !important;
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, 0.65),
+    0 0 0 2px rgba(255, 148, 200, 0.45),
+    0 0 65px rgba(255, 126, 182, 0.72) !important;
+}
+
+@keyframes phoneCardBuzz {
+  0%   { transform: translate3d(0, 0, 0) rotate(0deg); }
+  15%  { transform: translate3d(-5px, -2px, 0) rotate(-0.7deg); }
+  30%  { transform: translate3d(5px, 2px, 0) rotate(0.7deg); }
+  45%  { transform: translate3d(-4px, 3px, 0) rotate(-0.55deg); }
+  60%  { transform: translate3d(5px, -2px, 0) rotate(0.65deg); }
+  75%  { transform: translate3d(-3px, -1px, 0) rotate(-0.45deg); }
+  90%  { transform: translate3d(4px, 1px, 0) rotate(0.45deg); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+}
+
+body.sayonara-active .main-stage,
+body.sayonara-active .top-hud {
+  opacity: 0 !important;
+  transform: scale(0.94);
+  filter: blur(8px);
+  pointer-events: none !important;
+  transition: opacity 0.8s ease, transform 0.8s ease, filter 0.8s ease;
 }
 
 /* ==========================================================================

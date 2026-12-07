@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Outfit:wght@400;500;600;700;800&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=2" />
+  <link rel="stylesheet" href="./css/styles.css?v=5" />
 </head>
 <body>
   <!-- Layered Anime Wallpaper Engine Stage (WebGL Shader + Fallback) -->
@@ -35,15 +35,24 @@
     </div>
   </div>
 
-  <!-- Anime Intro Splash ("Click to Enter") -->
-  <div id="introSplash" class="intro-splash" role="button" tabindex="0" aria-label="Click to enter profile">
+  <!-- Anime Intro Splash ("Incoming Call — Click to Answer") -->
+  <div id="introSplash" class="intro-splash" role="button" tabindex="0" aria-label="Answer call to enter profile">
     <div class="intro-inner">
-      <div class="intro-kanji" aria-hidden="true">桜 ✦ 電 脳</div>
-      <div class="intro-ring">
-        <span class="intro-ring-core"></span>
+      <div class="intro-call-pill">
+        <span class="intro-call-dot"></span>
+        <span>INCOMING CALL • 着信中</span>
       </div>
-      <p class="intro-jp">「 クリックして入る 」</p>
-      <h2 class="intro-title">CLICK ANYWHERE TO ENTER</h2>
+      <div class="intro-call-wrap">
+        <span class="intro-sonar intro-sonar-1" aria-hidden="true"></span>
+        <span class="intro-sonar intro-sonar-2" aria-hidden="true"></span>
+        <div class="intro-call-btn" aria-hidden="true">
+          <svg class="intro-phone-svg" viewBox="0 0 24 24" width="34" height="34" fill="currentColor">
+            <path d="M20.01 15.38c-1.23 0-2.42-.2-3.53-.56a.977.977 0 0 0-1.01.24l-1.57 1.97c-2.83-1.35-5.48-3.9-6.89-6.83l1.95-1.66c.27-.28.35-.67.24-1.02-.37-1.11-.56-2.3-.56-3.53 0-.54-.45-.99-.99-.99H4.19C3.65 3 3 3.24 3 3.99 3 13.28 10.73 21 20.01 21c.71 0 .99-.63.99-1.18v-3.45c0-.54-.45-.99-.99-.99z"/>
+          </svg>
+        </div>
+      </div>
+      <p class="intro-jp">「 クリックして電話に出る 」</p>
+      <h2 class="intro-title">CLICK TO ANSWER</h2>
     </div>
   </div>
 
@@ -375,13 +384,33 @@
     </div>
   </aside>
 
+  <!-- Sayonara Anime Ending Curtain Overlay -->
+  <div id="sayonaraOverlay" class="sayonara-overlay hidden" aria-hidden="true">
+    <div class="sayonara-letterbox sayonara-bar-top"></div>
+    <div class="sayonara-letterbox sayonara-bar-bottom"></div>
+    <div class="sayonara-flash"></div>
+    <div class="sayonara-stage">
+      <div class="sayonara-jp" aria-label="Sayonara">
+        <span>「</span><span>さ</span><span>よ</span><span>な</span><span>ら</span><span>」</span>
+      </div>
+      <div class="sayonara-en">S A Y O N A R A</div>
+      <div class="sayonara-line"></div>
+      <div class="sayonara-sub">Goodbye • またね</div>
+    </div>
+    <div class="sayonara-closed-screen">
+      <p class="sayonara-closed-jp">「 さよなら 」</p>
+      <p class="sayonara-closed-sub">END</p>
+      <button id="sayonaraReopenBtn" class="sayonara-reopen-btn">↺ Replay</button>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="./config.js?v=2"></script>
-  <script src="./js/discord-sync.js?v=2"></script>
-  <script src="./js/wallpaper-engine.js?v=2"></script>
-  <script src="./js/effects.js?v=2"></script>
-  <script src="./js/app.js?v=3"></script>
+  <script src="./config.js?v=5"></script>
+  <script src="./js/discord-sync.js?v=5"></script>
+  <script src="./js/wallpaper-engine.js?v=5"></script>
+  <script src="./js/effects.js?v=5"></script>
+  <script src="./js/app.js?v=5"></script>
 </body>
 </html>

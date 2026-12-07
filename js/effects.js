@@ -923,12 +923,21 @@
    * Ambient Anime Lo-Fi Synth Player with Live AnalyserNode for Audio-Responsive Visualizers
    */
   class AmbientAnimeAudio {
-    constructor(customUrl = "", volume = 0.22, trackMeta = null, startAtSeconds = 0) {
+    constructor(customUrl = "", volume = 0.22, trackMeta = null, startAtSeconds = 0, options = {}) {
       this.customUrl = (customUrl || "").trim();
       this.trackMeta = trackMeta;
       const parsedStart = Number(startAtSeconds);
       this.startAtSeconds = Number.isFinite(parsedStart) && parsedStart > 0 ? parsedStart : 0;
       this.hasAppliedInitialSeek = false;
+      this.shouldLoop = options.loop !== false;
+      this.onEnded = typeof options.onEnded === "function" ? options.onEnded : null;
+      this.introLoop = { active: false, startSec: 0.08, endSec: 0.68, pauseBetweenMs: 0, inPause: false, onRingState: null };
+      this.introLoopTimer = null;
+      this.introGapTimeout = null;
+      this.introBeepBuffer = null;
+      this.introBeepSource = null;
+      this.introBeepGain = null;
+      this.introCycleTimer = null;
       const parsedVol = Number(volume);
       this.volume = Number.isFinite(parsedVol) ? Math.max(0, Math.min(1, parsedVol)) : 0.22;
       this.playing = false;
@@ -1028,11 +1037,56 @@
       }
     }
 
-    async start() {
+    seekToSeconds(sec) {
+      const target = Math.max(0, Number(sec) || 0);
+      if (this.audioEl && Number.isFinite(this.audioEl.duration) && this.audioEl.duration > 0) {
+        this.audioEl.currentTime = Math.min(this.audioEl.duration - 0.1, target);
+        this.hasAppliedInitialSeek = true;
+      } else {
+        this.startAtSeconds = target;
+        this.hasAppliedInitialSeek = false;
+      }
+    }
+
+    fadeOutAndStop(durationSec = 1.6) {
+      if (!this.playing) return;
+      const dur = Math.max(0.2, Number(durationSec) || 1.6);
+      if (this.mediaGain && this.ctx) {
+        const now = this.ctx.currentTime;
+        this.mediaGain.gain.cancelScheduledValues(now);
+        this.mediaGain.gain.setValueAtTime(Math.max(0.0001, this.mediaGain.gain.value), now);
+        this.mediaGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        setTimeout(() => {
+          this.stop();
+        }, Math.round(dur * 1000) + 60);
+      } else if (this.audioEl) {
+        const startVol = this.audioEl.volume;
+        const startTs = performance.now();
+        const stepFade = () => {
+          const elapsed = (performance.now() - startTs) / 1000;
+          const p = Math.min(1, elapsed / dur);
+          this.audioEl.volume = Math.max(0, startVol * (1 - p));
+          if (p < 1 && this.playing) {
+            requestAnimationFrame(stepFade);
+          } else {
+            this.stop();
+          }
+        };
+        requestAnimationFrame(stepFade);
+      } else {
+        this.stop();
+      }
+    }
+
+    async start(isAutoplayAttempt = false) {
       if (this.playing) return;
       if (!this.ensureContext()) return;
       if (this.ctx.state === "suspended") {
-        await this.ctx.resume();
+        if (isAutoplayAttempt) {
+          this.ctx.resume().catch(() => {});
+        } else {
+          await this.ctx.resume();
+        }
       }
 
       if (this.customUrl) {
@@ -1041,13 +1095,30 @@
           if (window.location.protocol !== "file:") {
             this.audioEl.crossOrigin = "anonymous";
           }
-          // Play full song to the end, then replay from 00:00
+          // Loop opening calling segment while waiting on intro splash (handled with clean silent gap in introLoopTimer)
+          this.audioEl.addEventListener("timeupdate", () => {
+            if (
+              this.introLoop.active &&
+              !this.introLoop.inPause &&
+              this.playing &&
+              this.audioEl.currentTime >= this.introLoop.endSec
+            ) {
+              this.scheduleNextIntroRing();
+            }
+          });
+
+          // Play full song to the end; loop only if configured, otherwise stop and notify finale
           this.audioEl.loop = false;
           this.audioEl.volume = 1.0;
           this.audioEl.addEventListener("ended", () => {
-            this.audioEl.currentTime = 0;
-            if (this.playing) {
-              this.audioEl.play().catch(() => {});
+            if (this.shouldLoop) {
+              this.audioEl.currentTime = 0;
+              if (this.playing) {
+                this.audioEl.play().catch(() => {});
+              }
+            } else {
+              this.playing = false;
+              if (this.onEnded) this.onEnded();
             }
           });
 
@@ -1093,6 +1164,12 @@
             this.hasAppliedInitialSeek = true;
           }
           await this.audioEl.play();
+          if (this.ctx.state === "suspended") {
+            // AudioContext still locked before user gesture -> pause cleanly until click
+            this.audioEl.pause();
+            this.introLoop.active = false;
+            return;
+          }
           this.playing = true;
           if ("mediaSession" in navigator && this.trackMeta) {
             try {
@@ -1107,8 +1184,15 @@
             } catch {}
           }
           return;
-        } catch {}
+        } catch (err) {
+          if (isAutoplayAttempt || err?.name === "NotAllowedError") {
+            this.introLoop.active = false;
+            return;
+          }
+        }
       }
+
+      if (isAutoplayAttempt) return;
 
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
@@ -1189,8 +1273,280 @@
       this.step += 1;
     }
 
+    isIntroLooping() {
+      return Boolean(this.introLoop && this.introLoop.active);
+    }
+
+    scheduleNextIntroRing() {
+      if (!this.introLoop.active || this.introLoop.inPause || !this.audioEl) return;
+      if (this.introLoop.pauseBetweenMs <= 0) {
+        // Seamless continuous loop without pausing audio element
+        this.audioEl.currentTime = this.introLoop.startSec;
+        if (this.introLoop.onRingState) this.introLoop.onRingState(true);
+        return;
+      }
+      this.introLoop.inPause = true;
+      this.audioEl.pause();
+      this.audioEl.currentTime = this.introLoop.startSec;
+      if (this.introLoop.onRingState) this.introLoop.onRingState(false);
+      if (this.introGapTimeout) clearTimeout(this.introGapTimeout);
+      this.introGapTimeout = setTimeout(() => {
+        if (!this.introLoop.active || !this.playing || !this.audioEl) return;
+        this.introLoop.inPause = false;
+        this.audioEl.currentTime = this.introLoop.startSec;
+        this.audioEl.play().then(() => {
+          if (this.introLoop.active && this.introLoop.onRingState) {
+            this.introLoop.onRingState(true);
+          }
+        }).catch(() => {});
+      }, this.introLoop.pauseBetweenMs);
+    }
+
+    findZeroCrossing(channelData, targetSample, searchRadius = 600) {
+      const len = channelData.length;
+      const start = Math.max(1, targetSample - searchRadius);
+      const end = Math.min(len - 2, targetSample + searchRadius);
+      let best = targetSample;
+      let bestDist = Infinity;
+      for (let i = start; i <= end; i++) {
+        if (channelData[i - 1] <= 0 && channelData[i] > 0) {
+          const d = Math.abs(i - targetSample);
+          if (d < bestDist) {
+            bestDist = d;
+            best = i;
+          }
+        }
+      }
+      return best;
+    }
+
+    stopBeepBufferNodes() {
+      if (this.introCycleTimer) {
+        clearTimeout(this.introCycleTimer);
+        this.introCycleTimer = null;
+      }
+      if (this.introBeepGain && this.ctx) {
+        try {
+          const now = this.ctx.currentTime;
+          this.introBeepGain.gain.cancelScheduledValues(now);
+          this.introBeepGain.gain.setTargetAtTime(0.0001, now, 0.015);
+        } catch {}
+      }
+      if (Array.isArray(this.introBeepSource)) {
+        const nodes = this.introBeepSource;
+        this.introBeepSource = null;
+        setTimeout(() => {
+          nodes.forEach((n) => {
+            try { n.stop(); } catch {}
+            try { n.disconnect(); } catch {}
+          });
+        }, 50);
+      } else if (this.introBeepSource) {
+        const src = this.introBeepSource;
+        this.introBeepSource = null;
+        setTimeout(() => {
+          try { src.stop(); } catch {}
+          try { src.disconnect(); } catch {}
+        }, 50);
+      }
+    }
+
+    // Exact noise-free reconstruction of SEISHUN://NO_HACKING's opening phone ringtone
+    // Measured via FFT on 0.36s..0.86s: 2097.7Hz (C7) + 4195Hz + 6300Hz harmonics with 12.5Hz (80ms) pulse!
+    playOneAnimePhoneRing(ringDurationSec, pauseSec) {
+      if (!this.introLoop.active || !this.playing || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const dur = Math.max(0.4, ringDurationSec);
+
+      // Fundamental 2097.7Hz (94%) + subtle 2nd & 3rd harmonics matching the track's exact timbre
+      const f1 = this.ctx.createOscillator();
+      f1.type = "sine";
+      f1.frequency.setValueAtTime(2097.7, now);
+
+      const f2 = this.ctx.createOscillator();
+      f2.type = "sine";
+      f2.frequency.setValueAtTime(4195.3, now);
+      const f2Gain = this.ctx.createGain();
+      f2Gain.gain.value = 0.042;
+
+      const f3 = this.ctx.createOscillator();
+      f3.type = "sine";
+      f3.frequency.setValueAtTime(6293.0, now);
+      const f3Gain = this.ctx.createGain();
+      f3Gain.gain.value = 0.055;
+
+      // Exact 12.5Hz (80ms period) electronic trill matching 0.40 / 0.48 / 0.56 / 0.64 / 0.72 / 0.80s peaks!
+      const lfo = this.ctx.createOscillator();
+      lfo.type = "sine";
+      lfo.frequency.setValueAtTime(12.5, now);
+
+      const amDepth = this.ctx.createGain();
+      amDepth.gain.value = 0.24;
+
+      const fmDepth = this.ctx.createGain();
+      fmDepth.gain.value = 95; // Recreates the exact ~1969Hz / ~2220Hz electronic ring shimmer
+
+      const amGain = this.ctx.createGain();
+      amGain.gain.value = 0.76;
+
+      // Gentle lowpass to keep high C7 silky & completely free of harshness/noise
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(6800, now);
+
+      const env = this.ctx.createGain();
+      const peakGain = Math.max(0.018, this.toPerceptualGain(this.volume) * 0.62);
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(peakGain, now + 0.015);
+      env.gain.setValueAtTime(peakGain, now + Math.max(0.08, dur - 0.025));
+      env.gain.linearRampToValueAtTime(0.0001, now + dur);
+
+      lfo.connect(amDepth);
+      amDepth.connect(amGain.gain);
+      lfo.connect(fmDepth);
+      fmDepth.connect(f1.frequency);
+
+      f1.connect(amGain);
+      f2.connect(f2Gain);
+      f2Gain.connect(amGain);
+      f3.connect(f3Gain);
+      f3Gain.connect(amGain);
+
+      amGain.connect(filter);
+      filter.connect(env);
+      env.connect(this.analyser);
+      env.connect(this.ctx.destination);
+
+      this.introBeepSource = [f1, f2, f3, lfo];
+      this.introBeepGain = env;
+
+      f1.start(now);
+      f2.start(now);
+      f3.start(now);
+      lfo.start(now);
+
+      const stopAt = now + dur + 0.025;
+      f1.stop(stopAt);
+      f2.stop(stopAt);
+      f3.stop(stopAt);
+      lfo.stop(stopAt);
+
+      if (this.introLoop.onRingState) this.introLoop.onRingState(true);
+
+      this.introCycleTimer = setTimeout(() => {
+        if (!this.introLoop.active || !this.playing) return;
+        if (this.introLoop.onRingState) this.introLoop.onRingState(false);
+        this.introCycleTimer = setTimeout(() => {
+          if (this.introLoop.active && this.playing) {
+            this.playOneAnimePhoneRing(ringDurationSec, pauseSec);
+          }
+        }, Math.round(pauseSec * 1000));
+      }, Math.round(dur * 1000));
+    }
+
+    async startIntroLoop(startSec = 441.08, endSec = 441.92, pauseBetweenMs = 1050, onRingState = null) {
+      if (this.introLoopTimer) {
+        clearInterval(this.introLoopTimer);
+        this.introLoopTimer = null;
+      }
+      if (this.introGapTimeout) {
+        clearTimeout(this.introGapTimeout);
+        this.introGapTimeout = null;
+      }
+      this.stopBeepBufferNodes();
+
+      const parsedPause = Number(pauseBetweenMs);
+      const pauseMs = Number.isFinite(parsedPause) && parsedPause >= 0 ? parsedPause : 1050;
+
+      this.introLoop = {
+        active: true,
+        startSec: Math.max(0, Number(startSec) || 441.08),
+        endSec: Math.max(0.5, Number(endSec) || 441.92),
+        pauseBetweenMs: pauseMs,
+        inPause: false,
+        onRingState: typeof onRingState === "function" ? onRingState : null
+      };
+
+      this.startAtSeconds = this.introLoop.startSec;
+      this.hasAppliedInitialSeek = false;
+      try {
+        await this.start(true);
+        if (this.audioEl && this.playing) {
+          this.audioEl.currentTime = this.introLoop.startSec;
+          if (this.introLoop.onRingState) this.introLoop.onRingState(true);
+          this.introLoopTimer = setInterval(() => {
+            if (
+              this.introLoop.active &&
+              !this.introLoop.inPause &&
+              this.playing &&
+              this.audioEl &&
+              this.audioEl.currentTime >= this.introLoop.endSec
+            ) {
+              this.scheduleNextIntroRing();
+            }
+          }, 25);
+        }
+        return this.playing;
+      } catch {
+        this.introLoop.active = false;
+        if (this.introLoop.onRingState) this.introLoop.onRingState(false);
+        return false;
+      }
+    }
+
+    releaseIntroLoop(resumeAtSec = null) {
+      const wasRinging = this.introLoop.active && this.playing;
+      const usedBuffer = Boolean(this.introBeepSource || this.introCycleTimer);
+      const cb = this.introLoop.onRingState;
+      this.introLoop.active = false;
+      this.introLoop.inPause = false;
+      this.introLoop.onRingState = null;
+      if (cb) cb(false);
+      this.stopBeepBufferNodes();
+      if (this.introLoopTimer) {
+        clearInterval(this.introLoopTimer);
+        this.introLoopTimer = null;
+      }
+      if (this.introGapTimeout) {
+        clearTimeout(this.introGapTimeout);
+        this.introGapTimeout = null;
+      }
+      if (usedBuffer) {
+        // Transition from stretched beep buffer -> main HTMLAudioElement at exact pickup click
+        this.playing = false;
+        if (resumeAtSec !== null) {
+          this.seekToSeconds(resumeAtSec);
+        }
+        return false; // tells enterSite() to call bgmPlayer.start() cleanly on audioEl
+      }
+      if (wasRinging && this.audioEl) {
+        if (resumeAtSec !== null && Number.isFinite(this.audioEl.duration)) {
+          const target = Math.max(0, Math.min(this.audioEl.duration - 1, Number(resumeAtSec) || 0));
+          this.audioEl.currentTime = target;
+        }
+        if (this.audioEl.paused) {
+          this.audioEl.play().catch(() => {});
+        }
+      }
+      return wasRinging;
+    }
+
     stop() {
       this.playing = false;
+      const cb = this.introLoop.onRingState;
+      this.introLoop.active = false;
+      this.introLoop.inPause = false;
+      this.introLoop.onRingState = null;
+      if (cb) cb(false);
+      this.stopBeepBufferNodes();
+      if (this.introLoopTimer) {
+        clearInterval(this.introLoopTimer);
+        this.introLoopTimer = null;
+      }
+      if (this.introGapTimeout) {
+        clearTimeout(this.introGapTimeout);
+        this.introGapTimeout = null;
+      }
       if (this.audioEl) {
         this.audioEl.pause();
       }

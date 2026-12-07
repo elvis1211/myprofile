@@ -164,11 +164,33 @@ window.PROFILE_CONFIG = {
     enableParticles: true,
     enableCursorTrail: true,
     enableCardTilt: true,
-    // Nhạc nền ẩn tên file (bản full 07:27), tự phát khi bấm vào trang với âm lượng êm nhẹ
+    // Nhạc nền ẩn tên file (bản full 07:27), vừa bấm nghe là vang đúng tiếng "cạch" bắt máy (0.87s - cắt sạch 100% đuôi tít) rồi vào nhạc
     customAudioUrl: "./assets/ambient.mp3",
     audioVolume: 0.28,
-    // Mở web nhảy thẳng tới giây 10.7 (khớp đúng đoạn mở đầu Showreel), phát full tới 07:27 rồi lặp lại từ 00:00!
-    audioStartAtSeconds: 10.7,
+    audioStartAtSeconds: 0.87,
+    loopAudio: false,
+    // Tiếng rung điện thoại gốc trọn vẹn trong bài (440.95s -> 442.16s = 1.21s nguyên vẹn) + nghỉ im lặng 1.05s
+    // Đồng bộ rung icon 1:1; khi khách bấm nghe -> vang đúng tiếng "cạch!" bắt máy tại 0.87s -> vào nhạc SEISHUN://NO_HACKING!
+    introCallLoop: {
+      enabled: true,
+      startSec: 440.95,
+      endSec: 442.16,
+      pauseBetweenMs: 1050,
+      resumeAtSec: 0.87
+    },
+    // Hiệu ứng Sayonara kết thúc bài:
+    // 07:19.00 -> 07:20.10 (Hồi rung 1) -> nghỉ -> 07:20.95 -> 07:22.15 (Hồi rung 2)
+    // -> 07:22.45 hiện Sayonara -> 07:24.64 flash trắng & nhỏ dần nhạc -> 07:26.6 đóng web
+    sayonaraFinale: {
+      enabled: true,
+      vibrateWindows: [
+        [439.0, 440.1],
+        [440.95, 442.15]
+      ],
+      triggerAtSeconds: 442.45,
+      flashAtSeconds: 444.64,
+      closeAtSeconds: 446.6
+    },
     autoPlayAudioOnEnter: true
   }
 };

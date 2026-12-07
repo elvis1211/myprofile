@@ -155,6 +155,8 @@
     const zenDate = document.getElementById("zenDate");
     const exitZenBtn = document.getElementById("exitZenBtn");
     const sakuraBurstBtn = document.getElementById("sakuraBurstBtn");
+    const sayonaraOverlay = document.getElementById("sayonaraOverlay");
+    const sayonaraReopenBtn = document.getElementById("sayonaraReopenBtn");
     const toastEl = document.getElementById("toast");
 
     // Drawer Elements
@@ -232,11 +234,27 @@
     }
 
     // 1. Initialize Wallpaper Engine WebGL Shader + Particle & Audio Visualizers
+    const isLocalHost = ["127.0.0.1", "localhost"].includes(window.location.hostname);
+    const previewEnding =
+      isLocalHost && new URLSearchParams(window.location.search).get("previewEnding") === "1";
+
+    const initialAudioStart = previewEnding
+      ? 437
+      : config.appearance.audioStartAtSeconds ?? 0;
+
+    let sayonaraPhase = 0; // 0: idle, 1: text shown, 2: flash/fade, 3: closed
+
     const bgmPlayer = new window.AnimeEffects.AmbientAnimeAudio(
       config.appearance.customAudioUrl,
-      config.appearance.audioVolume ?? 0.22,
+      config.appearance.audioVolume ?? 0.28,
       config.featuredTrack,
-      config.appearance.audioStartAtSeconds ?? 0
+      initialAudioStart,
+      {
+        loop: config.appearance.loopAudio === true,
+        onEnded: () => {
+          finishSayonaraClose();
+        }
+      }
     );
 
     const outerBg = config.profile.outerWallpaper || "./assets/bg-outer.jpg";
@@ -381,15 +399,28 @@
       }
     });
 
-    // 3. Intro Splash
+    // 3. Intro Splash + Calling Intro Loop (loops 00:00 -> 00:10.7 while waiting until user clicks!)
+    const introLoopCfg = config.appearance.introCallLoop;
+
     async function enterSite(withBurst = true, autoPlayBgm = true) {
       introSplash.classList.add("dismissed");
       profileCard.classList.add("entered");
       if (withBurst) {
         sakuraEngine.burst(window.innerWidth / 2, window.innerHeight / 2, 34);
       }
-      if (autoPlayBgm && config.appearance.autoPlayAudioOnEnter !== false && !bgmPlayer.playing) {
-        await bgmPlayer.start();
+      if (autoPlayBgm && config.appearance.autoPlayAudioOnEnter !== false) {
+        if (previewEnding) {
+          bgmPlayer.releaseIntroLoop(null);
+          bgmPlayer.seekToSeconds(437);
+          await bgmPlayer.start();
+        } else {
+          const pickupSec = introLoopCfg?.resumeAtSec ?? config.appearance.audioStartAtSeconds ?? 0.72;
+          const wasRinging = bgmPlayer.releaseIntroLoop(pickupSec);
+          if (!wasRinging && !bgmPlayer.playing) {
+            bgmPlayer.seekToSeconds(pickupSec);
+            await bgmPlayer.start();
+          }
+        }
         if (bgmPlayer.playing) {
           audioToggleBtn.classList.add("playing");
           audioToggleBtn.setAttribute("aria-pressed", "true");
@@ -402,6 +433,34 @@
       introSplash.classList.add("dismissed");
       requestAnimationFrame(() => profileCard.classList.add("entered"));
     } else {
+      // Attempt to start looping the opening calling segment immediately while waiting on intro splash
+      if (!previewEnding && introLoopCfg?.enabled) {
+        const setSplashRinging = (ringing) => {
+          introSplash.classList.toggle("is-ringing", Boolean(ringing));
+        };
+        bgmPlayer
+          .startIntroLoop(
+            introLoopCfg.startSec ?? 0.08,
+            introLoopCfg.endSec ?? 0.68,
+            introLoopCfg.pauseBetweenMs ?? 550,
+            setSplashRinging,
+            introLoopCfg.ringDurationSec ?? 1.05
+          )
+          .then((started) => {
+            if (started) {
+              introSplash.classList.remove("ring-fallback");
+              audioToggleBtn.classList.add("playing");
+              audioToggleBtn.setAttribute("aria-pressed", "true");
+              audioLabel.textContent = "BGM On";
+            } else {
+              // Browser blocked unmuted autoplay before first gesture -> gentle fallback visual ring
+              introSplash.classList.add("ring-fallback");
+            }
+          });
+      } else {
+        introSplash.classList.add("ring-fallback");
+      }
+
       introSplash.addEventListener("click", () => enterSite(true, true));
       introSplash.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -617,11 +676,56 @@
       const syncLocalBgmProgress = () => {
         const st = bgmPlayer.getPlaybackState();
         if (st.hasAudio && st.durationMs > 0) {
+          // While ringing on intro splash, keep progress bar at 00:00 and NEVER trigger Sayonara!
+          if (bgmPlayer.isIntroLooping()) {
+            activityProgressFill.style.width = "0%";
+            activityTimeCurrent.textContent = "00:00";
+            activityTimeTotal.textContent = formatDuration(st.durationMs);
+            return;
+          }
+
           const pct = Math.min(100, Math.max(0, (st.currentMs / st.durationMs) * 100));
           activityProgressFill.style.width = `${pct.toFixed(1)}%`;
           activityTimeCurrent.textContent = formatDuration(st.currentMs);
           activityTimeTotal.textContent = formatDuration(st.durationMs);
           activityCard.classList.toggle("is-spotify-live", st.playing);
+
+          // Sayonara Finale Choreography synced to exact song timestamps
+          const finale = config.appearance.sayonaraFinale;
+          if (finale?.enabled && st.playing && !bgmPlayer.isIntroLooping()) {
+            const sec = st.currentMs / 1000;
+
+            // Vibrate profile card cleanly during the two incoming-call ring bursts before Sayonara
+            const windows = Array.isArray(finale.vibrateWindows)
+              ? finale.vibrateWindows
+              : [[439.0, 440.1], [440.95, 442.15]];
+            const shouldVibrate =
+              sayonaraPhase === 0 &&
+              windows.some(([startS, endS]) => sec >= startS && sec <= endS);
+
+            if (shouldVibrate !== profileCard.classList.contains("card-vibrating")) {
+              if (shouldVibrate && document.body.classList.contains("zen-mode")) {
+                setZenMode(false);
+              }
+              profileCard.classList.toggle("card-vibrating", shouldVibrate);
+              tiltController.setEnabled(shouldVibrate ? false : config.appearance.enableCardTilt);
+            }
+
+            if (sayonaraPhase === 0 && sec >= (finale.triggerAtSeconds ?? 442.45)) {
+              profileCard.classList.remove("card-vibrating");
+              tiltController.setEnabled(config.appearance.enableCardTilt);
+              triggerSayonaraReveal();
+            }
+            if (sayonaraPhase === 1 && sec >= (finale.flashAtSeconds ?? 444.64)) {
+              triggerSayonaraFlashAndFade();
+            }
+            if (sayonaraPhase === 2 && sec >= (finale.closeAtSeconds ?? 446.6)) {
+              finishSayonaraClose();
+            }
+          } else if (profileCard.classList.contains("card-vibrating")) {
+            profileCard.classList.remove("card-vibrating");
+            tiltController.setEnabled(config.appearance.enableCardTilt);
+          }
         } else {
           activityProgressFill.style.width = "0%";
           activityTimeCurrent.textContent = "00:00";
@@ -630,7 +734,7 @@
       };
 
       syncLocalBgmProgress();
-      bgmTimer = setInterval(syncLocalBgmProgress, 400);
+      bgmTimer = setInterval(syncLocalBgmProgress, 120);
 
       // Card 2: Separate Live Discord Spotify Card (auto-shown ONLY when listening to Spotify on Discord)
       if (liveSpotifyTimer) {
@@ -678,6 +782,81 @@
       }
     }
 
+    // Sayonara Ending Finale Sequence (07:22.45 reveal -> 07:24.64 flash & audio fade -> close tab)
+    function triggerSayonaraReveal() {
+      if (!sayonaraOverlay || sayonaraPhase >= 1) return;
+      sayonaraPhase = 1;
+      setZenMode(false);
+      document.body.classList.add("sayonara-active");
+      sayonaraOverlay.classList.remove("hidden", "flashing", "closing", "closed");
+      sayonaraOverlay.setAttribute("aria-hidden", "false");
+      requestAnimationFrame(() => {
+        sayonaraOverlay.classList.add("active");
+      });
+
+      // Sweeping sakura petal bursts across the screen
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      sakuraEngine.burst(w * 0.5, h * 0.5, 42);
+      setTimeout(() => sakuraEngine.burst(w * 0.25, h * 0.45, 24), 260);
+      setTimeout(() => sakuraEngine.burst(w * 0.75, h * 0.55, 24), 520);
+    }
+
+    function triggerSayonaraFlashAndFade() {
+      if (!sayonaraOverlay || sayonaraPhase >= 2) return;
+      sayonaraPhase = 2;
+      sayonaraOverlay.classList.add("flashing");
+      bgmPlayer.fadeOutAndStop(1.85);
+      setTimeout(() => {
+        sayonaraOverlay.classList.remove("flashing");
+        sayonaraOverlay.classList.add("closing");
+      }, 240);
+      // Guarantee close transition fires right as audio finishes fading out
+      setTimeout(() => {
+        finishSayonaraClose();
+      }, 1950);
+    }
+
+    function finishSayonaraClose() {
+      if (!sayonaraOverlay || sayonaraPhase >= 3) return;
+      if (sayonaraPhase < 1) triggerSayonaraReveal();
+      sayonaraPhase = 3;
+      bgmPlayer.stop();
+      audioToggleBtn.classList.remove("playing");
+      audioToggleBtn.setAttribute("aria-pressed", "false");
+      audioLabel.textContent = "BGM Off";
+
+      sayonaraOverlay.classList.remove("flashing");
+      sayonaraOverlay.classList.add("closing", "closed");
+
+      // Close tab cleanly when allowed by browser; otherwise keep serene closed curtain
+      setTimeout(() => {
+        try {
+          window.close();
+        } catch {}
+      }, 450);
+    }
+
+    if (sayonaraReopenBtn) {
+      sayonaraReopenBtn.addEventListener("click", () => {
+        sayonaraPhase = 0;
+        profileCard.classList.remove("card-vibrating");
+        tiltController.setEnabled(config.appearance.enableCardTilt);
+        document.body.classList.remove("sayonara-active");
+        sayonaraOverlay.classList.remove("active", "flashing", "closing", "closed");
+        sayonaraOverlay.classList.add("hidden");
+        sayonaraOverlay.setAttribute("aria-hidden", "true");
+        bgmPlayer.seekToSeconds(0);
+        bgmPlayer.start().then(() => {
+          if (bgmPlayer.playing) {
+            audioToggleBtn.classList.add("playing");
+            audioToggleBtn.setAttribute("aria-pressed", "true");
+            audioLabel.textContent = "BGM On";
+          }
+        });
+      });
+    }
+
     // Allow clicking progress track on BGM card to seek local BGM
     const progressTrackEl = activityCard?.querySelector(".progress-track");
     if (progressTrackEl) {
@@ -687,6 +866,9 @@
         const rect = progressTrackEl.getBoundingClientRect();
         const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
         bgmPlayer.seekToRatio(ratio);
+        if (sayonaraPhase > 0 && ratio < 0.96) {
+          sayonaraPhase = 0;
+        }
       });
     }
 
