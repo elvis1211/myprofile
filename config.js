@@ -1,0 +1,174 @@
+/**
+ * ============================================================
+ *  ANIME CUSTOM PROFILE — CẤU HÌNH CÁ NHÂN (CONFIG)
+ * ============================================================
+ */
+window.PROFILE_CONFIG = {
+  // 0. CHẾ ĐỘ KHÓA CHỈNH SỬA (DÀNH CHO GITHUB PAGES)
+  // - false: Chế độ của BẠN (mở bảng FX & ID để điền Discord ID rồi bấm "Khóa & Tải config.js")
+  // - true:  Chế độ CÔNG KHAI (KHÓA hoàn toàn chỉnh sửa, khách chỉ xem profile chính chủ)
+  lockEditing: true,
+
+  // Cho phép khách tùy chỉnh thanh trượt hiệu ứng Wallpaper Engine trên máy họ khi đã khóa
+  allowVisitorFX: true,
+
+  // 1. DISCORD REALTIME AVATAR & PRESENCE
+  // Dán Discord User ID của bạn vào đây (dãy 17-20 chữ số)
+  discordId: "584275045954748466",
+
+  // Tự động kiểm tra lại avatar dự phòng sau mỗi X giây (khi chưa dùng Lanyard WebSocket)
+  fallbackPollSeconds: 60,
+
+  // 2. THÔNG TIN HIỂN THỊ CƠ BẢN
+  profile: {
+    displayName: "Elvis",
+    handle: "@elvis1211",
+    japaneseTitle: "アニメプロフィール",
+    location: "Vietnam",
+    timezone: "Asia/Ho_Chi_Minh",
+    fallbackAvatar: "./assets/default-avatar.jpg",
+    outerWallpaper: "./assets/bg-outer.jpg",
+    bannerImage: "./assets/bg-outer.jpg",
+    // Các dòng bio sẽ chạy hiệu ứng gõ chữ (typewriter) luân phiên
+    bios: [
+      "Anime lover ✦ Gamer ✦ Night owl",
+      "Chilling with music & osu! vibes ♪",
+      "「夢を追いかけ続けよう」— Keep chasing your dreams",
+      "Connect with me on Discord, Facebook, GitHub & Steam"
+    ],
+    // Các thẻ sở thích / vai trò
+    badges: [
+      { label: "Developer", icon: "⌘", accent: "cyan" },
+      { label: "Gamer", icon: "◈", accent: "purple" },
+      { label: "Music", icon: "♪", accent: "amber" }
+    ]
+  },
+
+  // 3. DANH SÁCH MẠNG XÃ HỘI (SOCIAL LINKS)
+  socials: [
+    {
+      id: "discord",
+      name: "Discord",
+      username: "Elvis_1211",
+      subtitle: "Add friend / Chat",
+      url: "https://discord.com/users/584275045954748466",
+      icon: "discord",
+      color: "#5865F2",
+      copyText: "Elvis_1211",
+      enabled: true
+    },
+    {
+      id: "facebook",
+      name: "Facebook",
+      username: "elvis.121105",
+      subtitle: "Kết nối hàng ngày",
+      url: "https://www.facebook.com/elvis.121105",
+      icon: "facebook",
+      color: "#1877F2",
+      enabled: true
+    },
+    {
+      id: "github",
+      name: "GitHub",
+      username: "elvis1211",
+      subtitle: "Open Source & Code",
+      url: "https://github.com/elvis1211",
+      icon: "github",
+      color: "#E2E8F0",
+      fetchGithubStats: false,
+      enabled: true
+    },
+    {
+      id: "steam",
+      name: "Steam",
+      username: "Elvis • Steam",
+      subtitle: "Game Profile",
+      url: "https://steamcommunity.com/profiles/76561199092056930/",
+      icon: "steam",
+      color: "#66C0F4",
+      enabled: true
+    },
+    {
+      id: "osu",
+      name: "osu!",
+      username: "Elvis_1211",
+      subtitle: "osu! Player Profile",
+      url: "https://osu.ppy.sh/users/19542495",
+      icon: "osu",
+      color: "#FF66AA",
+      enabled: true
+    },
+    {
+      id: "email",
+      name: "Contact Mail",
+      username: "elvis12112005@gmail.com",
+      subtitle: "Gửi email liên hệ",
+      url: "mailto:elvis12112005@gmail.com",
+      icon: "mail",
+      color: "#EA4335",
+      copyText: "elvis12112005@gmail.com",
+      enabled: true
+    },
+    {
+      id: "spotify",
+      name: "Spotify",
+      username: "Spotify Profile",
+      subtitle: "Playlist yêu thích",
+      url: "https://open.spotify.com/",
+      icon: "spotify",
+      color: "#1DB954",
+      enabled: false
+    },
+    {
+      id: "tiktok",
+      name: "TikTok",
+      username: "@tiktok",
+      subtitle: "Anime Edits & Clips",
+      url: "https://tiktok.com/",
+      icon: "tiktok",
+      color: "#FF2D55",
+      enabled: false
+    },
+    {
+      id: "youtube",
+      name: "YouTube",
+      username: "YouTube Channel",
+      subtitle: "AMV & Highlights",
+      url: "https://youtube.com/",
+      icon: "youtube",
+      color: "#FF0033",
+      enabled: false
+    }
+  ],
+
+  // 4. BÀI HÁT NHẠC NỀN CHÍNH THỨC (khớp với nhạc nền đang phát; sẽ tự chuyển sang Spotify live nếu bạn nghe bài khác trên Discord)
+  featuredTrack: {
+    title: "SEISHUN://NO_HACKING",
+    artist: "takehirotei",
+    album: "SEISHUN://NO_HACKING",
+    coverUrl: "./assets/track-cover.jpg",
+    url: "https://open.spotify.com/track/6tLD3FlTDepqIsN4q8kexk",
+    durationText: "07:27"
+  },
+
+  // 5. GIAO DIỆN & HIỆU ỨNG (PHONG CÁCH WALLPAPER ENGINE WORKSHOP)
+  appearance: {
+    defaultTheme: "sakura",
+    defaultScene: "sakura",
+    parallaxDepth: 0.85,
+    swaySpeed: 0.9,
+    particleDensity: 1.0,
+    bloomIntensity: 0.95,
+    enableAudioVisualizer: true,
+    enableIntroSplash: true,
+    enableParticles: true,
+    enableCursorTrail: true,
+    enableCardTilt: true,
+    // Nhạc nền ẩn tên file (bản full 07:27), tự phát khi bấm vào trang với âm lượng êm nhẹ
+    customAudioUrl: "./assets/ambient.mp3",
+    audioVolume: 0.28,
+    // Mở web nhảy thẳng tới giây 10.7 (khớp đúng đoạn mở đầu Showreel), phát full tới 07:27 rồi lặp lại từ 00:00!
+    audioStartAtSeconds: 10.7,
+    autoPlayAudioOnEnter: true
+  }
+};
