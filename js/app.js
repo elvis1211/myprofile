@@ -640,28 +640,39 @@
 
       if (liveSpotifyCard && currentDiscordData?.spotify) {
         const sp = currentDiscordData.spotify;
-        liveSpotifyCard.classList.remove("hidden");
-        liveSpotifyTitle.textContent = sp.song || "Unknown Track";
-        liveSpotifyTitle.href = sp.trackId
-          ? `https://open.spotify.com/track/${sp.trackId}`
-          : "https://open.spotify.com";
-        liveSpotifySubtitle.textContent = `${sp.artist || ""}${sp.album ? ` • ${sp.album}` : ""}`;
-        if (sp.albumArtUrl && liveSpotifyArt.src !== sp.albumArtUrl) {
-          liveSpotifyArt.src = sp.albumArtUrl;
+        const bgmTrackIdMatch = (ft.url || "").match(/\/track\/([A-Za-z0-9]+)/);
+        const bgmTrackId = bgmTrackIdMatch ? bgmTrackIdMatch[1] : null;
+        const sameTrackId = Boolean(bgmTrackId && sp.trackId && sp.trackId === bgmTrackId);
+        const norm = (s) => String(s || "").trim().toLowerCase();
+        const sameTitle = Boolean(ft.title && sp.song && norm(sp.song) === norm(ft.title));
+        const isSameAsBgm = sameTrackId || sameTitle;
+
+        if (isSameAsBgm) {
+          liveSpotifyCard.classList.add("hidden");
+        } else {
+          liveSpotifyCard.classList.remove("hidden");
+          liveSpotifyTitle.textContent = sp.song || "Unknown Track";
+          liveSpotifyTitle.href = sp.trackId
+            ? `https://open.spotify.com/track/${sp.trackId}`
+            : "https://open.spotify.com";
+          liveSpotifySubtitle.textContent = `${sp.artist || ""}${sp.album ? ` • ${sp.album}` : ""}`;
+          if (sp.albumArtUrl && liveSpotifyArt.src !== sp.albumArtUrl) {
+            liveSpotifyArt.src = sp.albumArtUrl;
+          }
+
+          const updateSpotifyProgress = () => {
+            if (!sp.start || !sp.end) return;
+            const total = Math.max(1, sp.end - sp.start);
+            const elapsed = Math.min(total, Math.max(0, Date.now() - sp.start));
+            const pct = (elapsed / total) * 100;
+            liveSpotifyProgressFill.style.width = `${pct.toFixed(1)}%`;
+            liveSpotifyTimeCurrent.textContent = formatDuration(elapsed);
+            liveSpotifyTimeTotal.textContent = formatDuration(total);
+          };
+
+          updateSpotifyProgress();
+          liveSpotifyTimer = setInterval(updateSpotifyProgress, 1000);
         }
-
-        const updateSpotifyProgress = () => {
-          if (!sp.start || !sp.end) return;
-          const total = Math.max(1, sp.end - sp.start);
-          const elapsed = Math.min(total, Math.max(0, Date.now() - sp.start));
-          const pct = (elapsed / total) * 100;
-          liveSpotifyProgressFill.style.width = `${pct.toFixed(1)}%`;
-          liveSpotifyTimeCurrent.textContent = formatDuration(elapsed);
-          liveSpotifyTimeTotal.textContent = formatDuration(total);
-        };
-
-        updateSpotifyProgress();
-        liveSpotifyTimer = setInterval(updateSpotifyProgress, 1000);
       } else if (liveSpotifyCard) {
         liveSpotifyCard.classList.add("hidden");
       }
