@@ -154,11 +154,11 @@
           </p>
         </section>
 
-        <!-- Live Activity / Spotify Card -->
-        <section id="activityCard" class="activity-card" aria-label="Live Spotify or Discord Activity">
+        <!-- Website BGM Player Card (always synced with actual playing BGM) -->
+        <section id="activityCard" class="activity-card" aria-label="Website Background Music">
           <div class="activity-art-wrap">
             <div id="vinylDisc" class="vinyl-disc">
-              <img id="activityArt" class="activity-art" src="./assets/default-avatar.jpg" alt="Album art" />
+              <img id="activityArt" class="activity-art" src="./assets/track-cover.jpg" alt="Album art" />
               <span class="vinyl-hole" aria-hidden="true"></span>
             </div>
           </div>
@@ -169,23 +169,55 @@
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
                   <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.59 14.42c-.18.3-.56.39-.86.21-2.36-1.44-5.33-1.77-8.83-.97-.34.08-.68-.13-.76-.47-.08-.34.13-.68.47-.76 3.83-.87 7.11-.5 9.77 1.13.3.18.39.56.21.86zm1.22-2.72c-.23.37-.71.49-1.08.26-2.7-1.66-6.82-2.14-10.02-1.17-.42.13-.86-.11-.99-.53-.13-.42.11-.86.53-.99 3.65-1.11 8.19-.57 11.3 1.34.37.23.49.71.26 1.09zm.1-2.83C14.67 8.95 9.33 8.77 6.24 9.71c-.5.15-1.02-.13-1.17-.62-.15-.5.13-1.02.62-1.17 3.55-1.08 9.45-.87 13.18 1.34.45.27.59.84.33 1.29-.27.45-.84.59-1.29.32z"/>
                 </svg>
-                <span id="activityKickerText">FEATURED TRACK</span>
+                <span id="activityKickerText">NOW PLAYING • BGM</span>
               </span>
               <div class="visualizer-bars" id="activityVisualizer" aria-hidden="true">
                 <i></i><i></i><i></i><i></i><i></i>
               </div>
             </div>
 
-            <a id="activityTitle" class="activity-title" href="#" target="_blank" rel="noopener noreferrer">Sparkle (スパークル)</a>
-            <p id="activitySubtitle" class="activity-subtitle">RADWIMPS • Your Name OST</p>
+            <a id="activityTitle" class="activity-title" href="#" target="_blank" rel="noopener noreferrer">SEISHUN://NO_HACKING</a>
+            <p id="activitySubtitle" class="activity-subtitle">takehirotei</p>
 
             <div class="progress-wrap">
               <div class="progress-track">
-                <div id="activityProgressFill" class="progress-fill" style="width: 42%"></div>
+                <div id="activityProgressFill" class="progress-fill" style="width: 0%"></div>
               </div>
               <div class="progress-times">
-                <span id="activityTimeCurrent">02:48</span>
-                <span id="activityTimeTotal">06:48</span>
+                <span id="activityTimeCurrent">00:00</span>
+                <span id="activityTimeTotal">07:27</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Separate Live Discord Spotify Card (auto-appears ONLY when listening on Spotify Discord) -->
+        <section id="liveSpotifyCard" class="activity-card live-spotify-card hidden" aria-label="Listening on Spotify Live">
+          <div class="live-spotify-art-wrap">
+            <img id="liveSpotifyArt" class="live-spotify-art" src="" alt="Spotify album cover" />
+          </div>
+
+          <div class="activity-info">
+            <div class="activity-kicker-row">
+              <span class="activity-kicker live-spotify-kicker">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
+                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.59 14.42c-.18.3-.56.39-.86.21-2.36-1.44-5.33-1.77-8.83-.97-.34.08-.68-.13-.76-.47-.08-.34.13-.68.47-.76 3.83-.87 7.11-.5 9.77 1.13.3.18.39.56.21.86zm1.22-2.72c-.23.37-.71.49-1.08.26-2.7-1.66-6.82-2.14-10.02-1.17-.42.13-.86-.11-.99-.53-.13-.42.11-.86.53-.99 3.65-1.11 8.19-.57 11.3 1.34.37.23.49.71.26 1.09zm.1-2.83C14.67 8.95 9.33 8.77 6.24 9.71c-.5.15-1.02-.13-1.17-.62-.15-.5.13-1.02.62-1.17 3.55-1.08 9.45-.87 13.18 1.34.45.27.59.84.33 1.29-.27.45-.84.59-1.29.32z"/>
+                </svg>
+                <span>ELVIS IS LISTENING ON SPOTIFY • LIVE</span>
+              </span>
+              <span class="live-spotify-open">Open ↗</span>
+            </div>
+
+            <a id="liveSpotifyTitle" class="activity-title" href="#" target="_blank" rel="noopener noreferrer"></a>
+            <p id="liveSpotifySubtitle" class="activity-subtitle"></p>
+
+            <div class="progress-wrap">
+              <div class="progress-track">
+                <div id="liveSpotifyProgressFill" class="progress-fill progress-fill-spotify" style="width: 0%"></div>
+              </div>
+              <div class="progress-times">
+                <span id="liveSpotifyTimeCurrent">00:00</span>
+                <span id="liveSpotifyTimeTotal">00:00</span>
               </div>
             </div>
           </div>

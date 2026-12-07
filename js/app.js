@@ -97,7 +97,8 @@
   document.addEventListener("DOMContentLoaded", () => {
     let config = loadEffectiveConfig();
     let currentDiscordData = null;
-    let spotifyTimer = null;
+    let bgmTimer = null;
+    let liveSpotifyTimer = null;
     let toastTimer = null;
 
     // Elements
@@ -137,6 +138,14 @@
     const activityProgressFill = document.getElementById("activityProgressFill");
     const activityTimeCurrent = document.getElementById("activityTimeCurrent");
     const activityTimeTotal = document.getElementById("activityTimeTotal");
+
+    const liveSpotifyCard = document.getElementById("liveSpotifyCard");
+    const liveSpotifyArt = document.getElementById("liveSpotifyArt");
+    const liveSpotifyTitle = document.getElementById("liveSpotifyTitle");
+    const liveSpotifySubtitle = document.getElementById("liveSpotifySubtitle");
+    const liveSpotifyProgressFill = document.getElementById("liveSpotifyProgressFill");
+    const liveSpotifyTimeCurrent = document.getElementById("liveSpotifyTimeCurrent");
+    const liveSpotifyTimeTotal = document.getElementById("liveSpotifyTimeTotal");
 
     const audioToggleBtn = document.getElementById("audioToggleBtn");
     const audioLabel = document.getElementById("audioLabel");
@@ -588,47 +597,22 @@
       });
     }
 
-    // 10. Render Live Spotify / Discord Activity / Featured Track
+    // 10. Render Website BGM Player Card (always synced with actual BGM) + Separate Live Discord Spotify Card
     function renderActivityOrFeatured() {
-      if (spotifyTimer) {
-        clearInterval(spotifyTimer);
-        spotifyTimer = null;
+      // Card 1: Website BGM Player (always shows SEISHUN://NO_HACKING synced with actual playing audio!)
+      if (bgmTimer) {
+        clearInterval(bgmTimer);
+        bgmTimer = null;
       }
-
-      // Priority 1: Live Spotify via Lanyard
-      if (currentDiscordData?.spotify) {
-        const sp = currentDiscordData.spotify;
-        activityCard.classList.add("is-spotify-live");
-        activityKickerText.textContent = "LISTENING ON SPOTIFY • LIVE";
-        activityTitle.textContent = sp.song || "Unknown Track";
-        activityTitle.href = sp.trackId ? `https://open.spotify.com/track/${sp.trackId}` : "https://open.spotify.com";
-        activitySubtitle.textContent = `${sp.artist || ""}${sp.album ? ` • ${sp.album}` : ""}`;
-        if (sp.albumArtUrl) activityArt.src = sp.albumArtUrl;
-
-        const updateSpotifyProgress = () => {
-          if (!sp.start || !sp.end) return;
-          const total = Math.max(1, sp.end - sp.start);
-          const elapsed = Math.min(total, Math.max(0, Date.now() - sp.start));
-          const pct = (elapsed / total) * 100;
-          activityProgressFill.style.width = `${pct.toFixed(1)}%`;
-          activityTimeCurrent.textContent = formatDuration(elapsed);
-          activityTimeTotal.textContent = formatDuration(total);
-        };
-
-        updateSpotifyProgress();
-        spotifyTimer = setInterval(updateSpotifyProgress, 1000);
-        return;
-      }
-
-      // Priority 2: Featured BGM Track (SEISHUN://NO_HACKING) synced in realtime with local BGM playback
-      // (Discord game/app activity like Wallpaper Engine or osu! is shown neatly in the presence line so it never hides the music player!)
       const ft = config.featuredTrack || {};
-      activityCard.classList.remove("is-spotify-live");
-      activityKickerText.textContent = "NOW PLAYING • SPOTIFY";
+      activityKickerText.textContent = "NOW PLAYING • BGM";
       activityTitle.textContent = ft.title || "SEISHUN://NO_HACKING";
       activityTitle.href = ft.url || "https://open.spotify.com/";
       activitySubtitle.textContent = ft.artist || "takehirotei";
-      activityArt.src = ft.coverUrl || currentDiscordData?.avatarUrl || config.profile.fallbackAvatar;
+      const desiredCover = ft.coverUrl || config.profile.fallbackAvatar;
+      if (activityArt.getAttribute("src") !== desiredCover) {
+        activityArt.src = desiredCover;
+      }
 
       const syncLocalBgmProgress = () => {
         const st = bgmPlayer.getPlaybackState();
@@ -641,21 +625,54 @@
         } else {
           activityProgressFill.style.width = "0%";
           activityTimeCurrent.textContent = "00:00";
-          activityTimeTotal.textContent = ft.durationText || "02:35";
+          activityTimeTotal.textContent = ft.durationText || "07:27";
         }
       };
 
       syncLocalBgmProgress();
-      spotifyTimer = setInterval(syncLocalBgmProgress, 400);
+      bgmTimer = setInterval(syncLocalBgmProgress, 400);
+
+      // Card 2: Separate Live Discord Spotify Card (auto-shown ONLY when listening to Spotify on Discord)
+      if (liveSpotifyTimer) {
+        clearInterval(liveSpotifyTimer);
+        liveSpotifyTimer = null;
+      }
+
+      if (liveSpotifyCard && currentDiscordData?.spotify) {
+        const sp = currentDiscordData.spotify;
+        liveSpotifyCard.classList.remove("hidden");
+        liveSpotifyTitle.textContent = sp.song || "Unknown Track";
+        liveSpotifyTitle.href = sp.trackId
+          ? `https://open.spotify.com/track/${sp.trackId}`
+          : "https://open.spotify.com";
+        liveSpotifySubtitle.textContent = `${sp.artist || ""}${sp.album ? ` • ${sp.album}` : ""}`;
+        if (sp.albumArtUrl && liveSpotifyArt.src !== sp.albumArtUrl) {
+          liveSpotifyArt.src = sp.albumArtUrl;
+        }
+
+        const updateSpotifyProgress = () => {
+          if (!sp.start || !sp.end) return;
+          const total = Math.max(1, sp.end - sp.start);
+          const elapsed = Math.min(total, Math.max(0, Date.now() - sp.start));
+          const pct = (elapsed / total) * 100;
+          liveSpotifyProgressFill.style.width = `${pct.toFixed(1)}%`;
+          liveSpotifyTimeCurrent.textContent = formatDuration(elapsed);
+          liveSpotifyTimeTotal.textContent = formatDuration(total);
+        };
+
+        updateSpotifyProgress();
+        liveSpotifyTimer = setInterval(updateSpotifyProgress, 1000);
+      } else if (liveSpotifyCard) {
+        liveSpotifyCard.classList.add("hidden");
+      }
     }
 
-    // Allow clicking progress track to seek local BGM when not in Discord Live Spotify mode
-    const progressTrackEl = document.querySelector(".progress-track");
+    // Allow clicking progress track on BGM card to seek local BGM
+    const progressTrackEl = activityCard?.querySelector(".progress-track");
     if (progressTrackEl) {
       progressTrackEl.style.cursor = "pointer";
       progressTrackEl.title = "Bấm để tua nhạc nền";
       progressTrackEl.addEventListener("click", (e) => {
-        if (currentDiscordData?.spotify) return;
         const rect = progressTrackEl.getBoundingClientRect();
         const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
         bgmPlayer.seekToRatio(ratio);
