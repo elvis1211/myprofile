@@ -490,7 +490,7 @@
 
       displayNameEl.textContent = nameToUse;
       displayNameEl.setAttribute("data-text", nameToUse);
-      document.title = `${nameToUse} ✦ Anime Profile`;
+      document.title = `${nameToUse} ✦ Profile`;
 
       handleText.textContent = handleToUse;
       if (jpTag) jpTag.textContent = p.japaneseTitle || "アニメプロフィール";
@@ -749,7 +749,7 @@
         if (!config.profile.displayName && data.displayName) {
           displayNameEl.textContent = data.displayName;
           displayNameEl.setAttribute("data-text", data.displayName);
-          document.title = `${data.displayName} ✦ Anime Profile`;
+          document.title = `${data.displayName} ✦ Profile`;
         }
         if (data.username && (!config.profile.handle || config.profile.handle === "@kuroki.dev")) {
           handleText.textContent = `@${data.username}`;
