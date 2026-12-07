@@ -29,12 +29,12 @@ window.PROFILE_CONFIG = {
     fallbackAvatar: "./assets/default-avatar.jpg",
     outerWallpaper: "./assets/bg-outer.jpg",
     bannerImage: "./assets/bg-outer.jpg",
-    // Các dòng bio sẽ chạy hiệu ứng gõ chữ (typewriter) luân phiên
+    // Các dòng bio sẽ chạy hiệu ứng gõ chữ (typewriter) luân phiên (kẹp Nhật - Anh)
     bios: [
-      "Anime lover ✦ Gamer ✦ Night owl",
-      "Chilling with music & osu! vibes ♪",
+      "「音楽を聴くのが好き」— Loving listen to music ♪",
+      "「ゲーマー・夜更かし」— Gamer ✦ Night owl",
       "「夢を追いかけ続けよう」— Keep chasing your dreams",
-      "Connect with me on Discord, Facebook, GitHub & Steam"
+      "「気軽に絡んでね」— Feel free to connect with me"
     ],
     // Các thẻ sở thích / vai trò
     badges: [
