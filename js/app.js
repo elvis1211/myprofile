@@ -433,35 +433,31 @@
       introSplash.classList.add("dismissed");
       requestAnimationFrame(() => profileCard.classList.add("entered"));
     } else {
-      // Attempt to start looping the opening calling segment immediately while waiting on intro splash (desktop)
-      // On mobile, preload & pre-seek the audio element silently so tapping plays with ZERO delay!
+      // Always pre-buffer ambient.mp3 at pickup click (0.87s) in the background for 0ms tap response
+      const pickupSec = introLoopCfg?.resumeAtSec ?? config.appearance.audioStartAtSeconds ?? 0.87;
+      bgmPlayer.preload(previewEnding ? 437 : pickupSec);
+
+      // Play dedicated tiny 29KB ring.mp3 on intro splash (works independently of AudioContext & ambient.mp3!)
       if (!previewEnding && introLoopCfg?.enabled) {
         const setSplashRinging = (ringing) => {
           introSplash.classList.toggle("is-ringing", Boolean(ringing));
         };
         bgmPlayer
           .startIntroLoop(
-            introLoopCfg.startSec ?? 440.95,
-            introLoopCfg.endSec ?? 442.16,
+            introLoopCfg.ringUrl || "./assets/ring.mp3",
             introLoopCfg.pauseBetweenMs ?? 1050,
             setSplashRinging
           )
           .then((started) => {
             if (started) {
               introSplash.classList.remove("ring-fallback");
-              audioToggleBtn.classList.add("playing");
-              audioToggleBtn.setAttribute("aria-pressed", "true");
-              audioLabel.textContent = "BGM On";
             } else {
-              // Browser blocked autoplay (or mobile) -> pre-buffer MP3 at pickup timestamp for 0ms tap response
+              // Browser blocked unmuted autoplay before first gesture -> gentle visual pulse fallback
               introSplash.classList.add("ring-fallback");
-              const pickupSec = introLoopCfg?.resumeAtSec ?? config.appearance.audioStartAtSeconds ?? 0.87;
-              bgmPlayer.preload(pickupSec);
             }
           });
       } else {
         introSplash.classList.add("ring-fallback");
-        bgmPlayer.preload(previewEnding ? 437 : (config.appearance.audioStartAtSeconds ?? 0.87));
       }
 
       introSplash.addEventListener("click", () => enterSite(true, true));

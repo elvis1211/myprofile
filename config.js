@@ -169,12 +169,11 @@ window.PROFILE_CONFIG = {
     audioVolume: 0.28,
     audioStartAtSeconds: 0.87,
     loopAudio: false,
-    // Tiếng rung điện thoại gốc trọn vẹn trong bài (440.95s -> 442.16s = 1.21s nguyên vẹn) + nghỉ im lặng 1.05s
-    // Đồng bộ rung icon 1:1; khi khách bấm nghe -> vang đúng tiếng "cạch!" bắt máy tại 0.87s -> vào nhạc SEISHUN://NO_HACKING!
+    // File tiếng rung riêng siêu nhẹ (~29 KB, tách nguyên bản từ 440.95s -> 442.16s, tải tức thì không cần tua cuối bài)
+    // Đồng bộ rung icon 1:1; khi khách bấm nghe -> ngắt chuông -> vang đúng tiếng "cạch!" tại 0.87s -> vào nhạc SEISHUN://NO_HACKING!
     introCallLoop: {
       enabled: true,
-      startSec: 440.95,
-      endSec: 442.16,
+      ringUrl: "./assets/ring.mp3",
       pauseBetweenMs: 1050,
       resumeAtSec: 0.87
     },

@@ -942,13 +942,9 @@
       this.hasAppliedInitialSeek = false;
       this.shouldLoop = options.loop !== false;
       this.onEnded = typeof options.onEnded === "function" ? options.onEnded : null;
-      this.introLoop = { active: false, startSec: 0.08, endSec: 0.68, pauseBetweenMs: 0, inPause: false, onRingState: null };
-      this.introLoopTimer = null;
+      this.introLoop = { active: false, pauseBetweenMs: 1050, onRingState: null };
+      this.ringEl = null;
       this.introGapTimeout = null;
-      this.introBeepBuffer = null;
-      this.introBeepSource = null;
-      this.introBeepGain = null;
-      this.introCycleTimer = null;
       const parsedVol = Number(volume);
       this.volume = Number.isFinite(parsedVol) ? Math.max(0, Math.min(1, parsedVol)) : 0.22;
       this.playing = false;
@@ -1019,6 +1015,9 @@
     setVolume(val) {
       this.volume = Math.max(0, Math.min(1, Number(val)));
       const gainVal = this.toPerceptualGain(this.volume);
+      if (this.ringEl) {
+        this.ringEl.volume = gainVal;
+      }
       if (this.mediaGain && this.ctx) {
         this.mediaGain.gain.setTargetAtTime(gainVal, this.ctx.currentTime, 0.05);
       } else if (this.audioEl) {
@@ -1101,18 +1100,6 @@
       if (!this.isMobile && window.location.protocol !== "file:") {
         el.crossOrigin = "anonymous";
       }
-
-      // Loop opening calling segment while waiting on intro splash (desktop only)
-      el.addEventListener("timeupdate", () => {
-        if (
-          this.introLoop.active &&
-          !this.introLoop.inPause &&
-          this.playing &&
-          el.currentTime >= this.introLoop.endSec
-        ) {
-          this.scheduleNextIntroRing();
-        }
-      });
 
       // Play full song to the end; loop only if configured, otherwise stop and notify finale
       el.loop = false;
@@ -1348,220 +1335,64 @@
       return Boolean(this.introLoop && this.introLoop.active);
     }
 
-    scheduleNextIntroRing() {
-      if (!this.introLoop.active || this.introLoop.inPause || !this.audioEl) return;
-      if (this.introLoop.pauseBetweenMs <= 0) {
-        // Seamless continuous loop without pausing audio element
-        this.audioEl.currentTime = this.introLoop.startSec;
-        if (this.introLoop.onRingState) this.introLoop.onRingState(true);
-        return;
-      }
-      this.introLoop.inPause = true;
-      this.audioEl.pause();
-      this.audioEl.currentTime = this.introLoop.startSec;
-      if (this.introLoop.onRingState) this.introLoop.onRingState(false);
-      if (this.introGapTimeout) clearTimeout(this.introGapTimeout);
-      this.introGapTimeout = setTimeout(() => {
-        if (!this.introLoop.active || !this.playing || !this.audioEl) return;
-        this.introLoop.inPause = false;
-        this.audioEl.currentTime = this.introLoop.startSec;
-        this.audioEl.play().then(() => {
-          if (this.introLoop.active && this.introLoop.onRingState) {
-            this.introLoop.onRingState(true);
-          }
-        }).catch(() => {});
-      }, this.introLoop.pauseBetweenMs);
-    }
-
-    findZeroCrossing(channelData, targetSample, searchRadius = 600) {
-      const len = channelData.length;
-      const start = Math.max(1, targetSample - searchRadius);
-      const end = Math.min(len - 2, targetSample + searchRadius);
-      let best = targetSample;
-      let bestDist = Infinity;
-      for (let i = start; i <= end; i++) {
-        if (channelData[i - 1] <= 0 && channelData[i] > 0) {
-          const d = Math.abs(i - targetSample);
-          if (d < bestDist) {
-            bestDist = d;
-            best = i;
-          }
-        }
-      }
-      return best;
-    }
-
-    stopBeepBufferNodes() {
-      if (this.introCycleTimer) {
-        clearTimeout(this.introCycleTimer);
-        this.introCycleTimer = null;
-      }
-      if (this.introBeepGain && this.ctx) {
-        try {
-          const now = this.ctx.currentTime;
-          this.introBeepGain.gain.cancelScheduledValues(now);
-          this.introBeepGain.gain.setTargetAtTime(0.0001, now, 0.015);
-        } catch {}
-      }
-      if (Array.isArray(this.introBeepSource)) {
-        const nodes = this.introBeepSource;
-        this.introBeepSource = null;
-        setTimeout(() => {
-          nodes.forEach((n) => {
-            try { n.stop(); } catch {}
-            try { n.disconnect(); } catch {}
-          });
-        }, 50);
-      } else if (this.introBeepSource) {
-        const src = this.introBeepSource;
-        this.introBeepSource = null;
-        setTimeout(() => {
-          try { src.stop(); } catch {}
-          try { src.disconnect(); } catch {}
-        }, 50);
-      }
-    }
-
-    // Exact noise-free reconstruction of SEISHUN://NO_HACKING's opening phone ringtone
-    // Measured via FFT on 0.36s..0.86s: 2097.7Hz (C7) + 4195Hz + 6300Hz harmonics with 12.5Hz (80ms) pulse!
-    playOneAnimePhoneRing(ringDurationSec, pauseSec) {
-      if (!this.introLoop.active || !this.playing || !this.ctx) return;
-      const now = this.ctx.currentTime;
-      const dur = Math.max(0.4, ringDurationSec);
-
-      // Fundamental 2097.7Hz (94%) + subtle 2nd & 3rd harmonics matching the track's exact timbre
-      const f1 = this.ctx.createOscillator();
-      f1.type = "sine";
-      f1.frequency.setValueAtTime(2097.7, now);
-
-      const f2 = this.ctx.createOscillator();
-      f2.type = "sine";
-      f2.frequency.setValueAtTime(4195.3, now);
-      const f2Gain = this.ctx.createGain();
-      f2Gain.gain.value = 0.042;
-
-      const f3 = this.ctx.createOscillator();
-      f3.type = "sine";
-      f3.frequency.setValueAtTime(6293.0, now);
-      const f3Gain = this.ctx.createGain();
-      f3Gain.gain.value = 0.055;
-
-      // Exact 12.5Hz (80ms period) electronic trill matching 0.40 / 0.48 / 0.56 / 0.64 / 0.72 / 0.80s peaks!
-      const lfo = this.ctx.createOscillator();
-      lfo.type = "sine";
-      lfo.frequency.setValueAtTime(12.5, now);
-
-      const amDepth = this.ctx.createGain();
-      amDepth.gain.value = 0.24;
-
-      const fmDepth = this.ctx.createGain();
-      fmDepth.gain.value = 95; // Recreates the exact ~1969Hz / ~2220Hz electronic ring shimmer
-
-      const amGain = this.ctx.createGain();
-      amGain.gain.value = 0.76;
-
-      // Gentle lowpass to keep high C7 silky & completely free of harshness/noise
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = "lowpass";
-      filter.frequency.setValueAtTime(6800, now);
-
-      const env = this.ctx.createGain();
-      const peakGain = Math.max(0.018, this.toPerceptualGain(this.volume) * 0.62);
-      env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(peakGain, now + 0.015);
-      env.gain.setValueAtTime(peakGain, now + Math.max(0.08, dur - 0.025));
-      env.gain.linearRampToValueAtTime(0.0001, now + dur);
-
-      lfo.connect(amDepth);
-      amDepth.connect(amGain.gain);
-      lfo.connect(fmDepth);
-      fmDepth.connect(f1.frequency);
-
-      f1.connect(amGain);
-      f2.connect(f2Gain);
-      f2Gain.connect(amGain);
-      f3.connect(f3Gain);
-      f3Gain.connect(amGain);
-
-      amGain.connect(filter);
-      filter.connect(env);
-      env.connect(this.analyser);
-      env.connect(this.ctx.destination);
-
-      this.introBeepSource = [f1, f2, f3, lfo];
-      this.introBeepGain = env;
-
-      f1.start(now);
-      f2.start(now);
-      f3.start(now);
-      lfo.start(now);
-
-      const stopAt = now + dur + 0.025;
-      f1.stop(stopAt);
-      f2.stop(stopAt);
-      f3.stop(stopAt);
-      lfo.stop(stopAt);
-
-      if (this.introLoop.onRingState) this.introLoop.onRingState(true);
-
-      this.introCycleTimer = setTimeout(() => {
-        if (!this.introLoop.active || !this.playing) return;
-        if (this.introLoop.onRingState) this.introLoop.onRingState(false);
-        this.introCycleTimer = setTimeout(() => {
-          if (this.introLoop.active && this.playing) {
-            this.playOneAnimePhoneRing(ringDurationSec, pauseSec);
-          }
-        }, Math.round(pauseSec * 1000));
-      }, Math.round(dur * 1000));
-    }
-
-    async startIntroLoop(startSec = 440.95, endSec = 442.16, pauseBetweenMs = 1050, onRingState = null) {
-      // Mobile browsers strictly block unmuted autoplay before first tap; don't taint audio element on load!
-      if (this.isMobile) {
-        return false;
-      }
-      if (this.introLoopTimer) {
-        clearInterval(this.introLoopTimer);
-        this.introLoopTimer = null;
-      }
+    stopRingElement() {
       if (this.introGapTimeout) {
         clearTimeout(this.introGapTimeout);
         this.introGapTimeout = null;
       }
-      this.stopBeepBufferNodes();
+      if (this.ringEl) {
+        try {
+          this.ringEl.pause();
+          this.ringEl.currentTime = 0;
+        } catch {}
+      }
+    }
 
+    // Plays dedicated tiny 29KB ring.mp3 directly via native HTMLAudioElement (never touches main BGM or AudioContext!)
+    async startIntroLoop(ringUrl = "./assets/ring.mp3", pauseBetweenMs = 1050, onRingState = null) {
+      this.stopRingElement();
       const parsedPause = Number(pauseBetweenMs);
       const pauseMs = Number.isFinite(parsedPause) && parsedPause >= 0 ? parsedPause : 1050;
 
       this.introLoop = {
         active: true,
-        startSec: Math.max(0, Number(startSec) || 441.08),
-        endSec: Math.max(0.5, Number(endSec) || 441.92),
         pauseBetweenMs: pauseMs,
-        inPause: false,
         onRingState: typeof onRingState === "function" ? onRingState : null
       };
 
-      this.startAtSeconds = this.introLoop.startSec;
-      this.hasAppliedInitialSeek = false;
+      if (!this.ringEl) {
+        const r = new Audio(ringUrl);
+        r.playsInline = true;
+        r.setAttribute("playsinline", "");
+        r.setAttribute("webkit-playsinline", "");
+        r.preload = "auto";
+        r.loop = false;
+        r.addEventListener("ended", () => {
+          if (!this.introLoop.active) return;
+          if (this.introLoop.onRingState) this.introLoop.onRingState(false);
+          this.introGapTimeout = setTimeout(() => {
+            if (!this.introLoop.active || !this.ringEl) return;
+            this.ringEl.currentTime = 0;
+            this.ringEl.volume = this.toPerceptualGain(this.volume);
+            this.ringEl.play().then(() => {
+              if (this.introLoop.active && this.introLoop.onRingState) {
+                this.introLoop.onRingState(true);
+              }
+            }).catch(() => {});
+          }, this.introLoop.pauseBetweenMs);
+        });
+        this.ringEl = r;
+      }
+
+      this.ringEl.currentTime = 0;
+      this.ringEl.volume = this.toPerceptualGain(this.volume);
+
       try {
-        await this.start(true);
-        if (this.audioEl && this.playing) {
-          this.audioEl.currentTime = this.introLoop.startSec;
-          if (this.introLoop.onRingState) this.introLoop.onRingState(true);
-          this.introLoopTimer = setInterval(() => {
-            if (
-              this.introLoop.active &&
-              !this.introLoop.inPause &&
-              this.playing &&
-              this.audioEl &&
-              this.audioEl.currentTime >= this.introLoop.endSec
-            ) {
-              this.scheduleNextIntroRing();
-            }
-          }, 25);
+        await this.ringEl.play();
+        if (this.introLoop.active && this.introLoop.onRingState) {
+          this.introLoop.onRingState(true);
         }
-        return this.playing;
+        return true;
       } catch {
         this.introLoop.active = false;
         if (this.introLoop.onRingState) this.introLoop.onRingState(false);
@@ -1570,58 +1401,24 @@
     }
 
     releaseIntroLoop(resumeAtSec = null) {
-      const wasRinging = this.introLoop.active && this.playing;
-      const usedBuffer = Boolean(this.introBeepSource || this.introCycleTimer);
       const cb = this.introLoop.onRingState;
       this.introLoop.active = false;
-      this.introLoop.inPause = false;
       this.introLoop.onRingState = null;
       if (cb) cb(false);
-      this.stopBeepBufferNodes();
-      if (this.introLoopTimer) {
-        clearInterval(this.introLoopTimer);
-        this.introLoopTimer = null;
+      this.stopRingElement();
+      if (resumeAtSec !== null) {
+        this.seekToSeconds(resumeAtSec);
       }
-      if (this.introGapTimeout) {
-        clearTimeout(this.introGapTimeout);
-        this.introGapTimeout = null;
-      }
-      if (usedBuffer) {
-        // Transition from stretched beep buffer -> main HTMLAudioElement at exact pickup click
-        this.playing = false;
-        if (resumeAtSec !== null) {
-          this.seekToSeconds(resumeAtSec);
-        }
-        return false; // tells enterSite() to call bgmPlayer.start() cleanly on audioEl
-      }
-      if (wasRinging && this.audioEl) {
-        if (resumeAtSec !== null && Number.isFinite(this.audioEl.duration)) {
-          const target = Math.max(0, Math.min(this.audioEl.duration - 1, Number(resumeAtSec) || 0));
-          this.audioEl.currentTime = target;
-        }
-        if (this.audioEl.paused) {
-          this.audioEl.play().catch(() => {});
-        }
-      }
-      return wasRinging;
+      return false; // Always lets enterSite() call bgmPlayer.start() cleanly on preloaded ambient.mp3
     }
 
     stop() {
       this.playing = false;
       const cb = this.introLoop.onRingState;
       this.introLoop.active = false;
-      this.introLoop.inPause = false;
       this.introLoop.onRingState = null;
       if (cb) cb(false);
-      this.stopBeepBufferNodes();
-      if (this.introLoopTimer) {
-        clearInterval(this.introLoopTimer);
-        this.introLoopTimer = null;
-      }
-      if (this.introGapTimeout) {
-        clearTimeout(this.introGapTimeout);
-        this.introGapTimeout = null;
-      }
+      this.stopRingElement();
       if (this.audioEl) {
         this.audioEl.pause();
       }
