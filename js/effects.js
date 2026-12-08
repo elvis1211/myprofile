@@ -640,8 +640,14 @@
         if (freqData && this.audioPlayer.playing) {
           const idx = Math.min(freqData.length - 1, Math.floor((i / barsCount) * (freqData.length * 0.65)));
           target = freqData[idx] / 255;
-          // Enhance subtle harmonics so pentatonic chimes look lush
           target = Math.min(1, Math.pow(target, 0.78) * 1.25);
+        } else if (this.audioPlayer?.playing) {
+          // Lively playing spectrum wave on mobile when direct HTMLAudioElement bypasses WebKit AnalyserNode
+          const beat = Math.pow(Math.sin(this.time * 3.1) * 0.5 + 0.5, 2.2);
+          const wave1 = Math.sin(this.time * 2.9 + i * 0.34) * 0.5 + 0.5;
+          const wave2 = Math.cos(this.time * 2.1 - i * 0.21) * 0.5 + 0.5;
+          const bell = Math.exp(-Math.pow((i - barsCount * 0.5) / (barsCount * 0.42), 2));
+          target = (0.18 + wave1 * wave2 * 0.55 + beat * 0.24) * (0.45 + 0.65 * bell);
         } else {
           // Gentle Wallpaper Engine ambient idle breathing wave
           const wave1 = Math.sin(this.time * 1.7 + i * 0.28) * 0.5 + 0.5;
@@ -922,10 +928,15 @@
   /**
    * Ambient Anime Lo-Fi Synth Player with Live AnalyserNode for Audio-Responsive Visualizers
    */
+  const IS_MOBILE_AUDIO =
+    /iPhone|iPad|iPod|Android|Mobile|Mobi/i.test(navigator.userAgent || "") ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
   class AmbientAnimeAudio {
     constructor(customUrl = "", volume = 0.22, trackMeta = null, startAtSeconds = 0, options = {}) {
       this.customUrl = (customUrl || "").trim();
       this.trackMeta = trackMeta;
+      this.isMobile = IS_MOBILE_AUDIO;
       const parsedStart = Number(startAtSeconds);
       this.startAtSeconds = Number.isFinite(parsedStart) && parsedStart > 0 ? parsedStart : 0;
       this.hasAppliedInitialSeek = false;
@@ -1000,7 +1011,9 @@
     // Perceptual quadratic gain curve so volume feels natural to human ears (loud mastered tracks stay gentle!)
     toPerceptualGain(v) {
       const clamped = Math.max(0, Math.min(1, Number(v) || 0));
-      return clamped * clamped;
+      const base = clamped * clamped;
+      // On mobile phone speakers, boost low curve slightly so default BGM is clearly audible
+      return this.isMobile ? Math.min(1, Math.pow(clamped, 1.35)) : base;
     }
 
     setVolume(val) {
@@ -1078,98 +1091,138 @@
       }
     }
 
-    async start(isAutoplayAttempt = false) {
-      if (this.playing) return;
-      if (!this.ensureContext()) return;
-      if (this.ctx.state === "suspended") {
-        if (isAutoplayAttempt) {
-          this.ctx.resume().catch(() => {});
-        } else {
-          await this.ctx.resume();
-        }
+    createAudioElement() {
+      if (this.audioEl) return this.audioEl;
+      const el = new Audio(this.customUrl);
+      el.playsInline = true;
+      el.setAttribute("playsinline", "");
+      el.setAttribute("webkit-playsinline", "");
+      el.preload = "auto";
+      if (!this.isMobile && window.location.protocol !== "file:") {
+        el.crossOrigin = "anonymous";
       }
 
-      if (this.customUrl) {
-        if (!this.audioEl) {
-          this.audioEl = new Audio(this.customUrl);
-          if (window.location.protocol !== "file:") {
-            this.audioEl.crossOrigin = "anonymous";
-          }
-          // Loop opening calling segment while waiting on intro splash (handled with clean silent gap in introLoopTimer)
-          this.audioEl.addEventListener("timeupdate", () => {
-            if (
-              this.introLoop.active &&
-              !this.introLoop.inPause &&
-              this.playing &&
-              this.audioEl.currentTime >= this.introLoop.endSec
-            ) {
-              this.scheduleNextIntroRing();
-            }
-          });
-
-          // Play full song to the end; loop only if configured, otherwise stop and notify finale
-          this.audioEl.loop = false;
-          this.audioEl.volume = 1.0;
-          this.audioEl.addEventListener("ended", () => {
-            if (this.shouldLoop) {
-              this.audioEl.currentTime = 0;
-              if (this.playing) {
-                this.audioEl.play().catch(() => {});
-              }
-            } else {
-              this.playing = false;
-              if (this.onEnded) this.onEnded();
-            }
-          });
-
-          const applyInitialOffset = () => {
-            if (
-              !this.hasAppliedInitialSeek &&
-              this.startAtSeconds > 0 &&
-              Number.isFinite(this.audioEl.duration) &&
-              this.startAtSeconds < this.audioEl.duration - 1
-            ) {
-              this.audioEl.currentTime = this.startAtSeconds;
-              this.hasAppliedInitialSeek = true;
-            }
-          };
-          this.audioEl.addEventListener("loadedmetadata", applyInitialOffset, { once: true });
-          try {
-            // Route full signal to AnalyserNode (vivid visualizer!) and perceptually attenuated GainNode to speakers
-            this.mediaSource = this.ctx.createMediaElementSource(this.audioEl);
-            this.mediaGain = this.ctx.createGain();
-            this.mediaGain.gain.value = this.toPerceptualGain(this.volume);
-
-            this.mediaSource.connect(this.analyser);
-            this.mediaSource.connect(this.mediaGain);
-            this.mediaGain.connect(this.ctx.destination);
-          } catch {
-            this.audioEl.volume = this.toPerceptualGain(this.volume);
-          }
+      // Loop opening calling segment while waiting on intro splash (desktop only)
+      el.addEventListener("timeupdate", () => {
+        if (
+          this.introLoop.active &&
+          !this.introLoop.inPause &&
+          this.playing &&
+          el.currentTime >= this.introLoop.endSec
+        ) {
+          this.scheduleNextIntroRing();
         }
+      });
+
+      // Play full song to the end; loop only if configured, otherwise stop and notify finale
+      el.loop = false;
+      el.volume = this.isMobile ? this.toPerceptualGain(this.volume) : 1.0;
+      el.addEventListener("ended", () => {
+        if (this.shouldLoop) {
+          el.currentTime = 0;
+          if (this.playing) {
+            el.play().catch(() => {});
+          }
+        } else {
+          this.playing = false;
+          if (this.onEnded) this.onEnded();
+        }
+      });
+
+      const applyInitialOffset = () => {
+        if (
+          !this.hasAppliedInitialSeek &&
+          this.startAtSeconds > 0 &&
+          Number.isFinite(el.duration) &&
+          this.startAtSeconds < el.duration - 1
+        ) {
+          try {
+            el.currentTime = this.startAtSeconds;
+            this.hasAppliedInitialSeek = true;
+          } catch {}
+        }
+      };
+      el.addEventListener("loadedmetadata", applyInitialOffset);
+      el.addEventListener("canplay", applyInitialOffset);
+
+      // On Desktop: route through Web Audio AnalyserNode + perceptual GainNode for vivid beat-reactive spectrum.
+      // On Mobile (iOS/Android): play HTMLAudioElement directly (avoids iOS WebKit silent MediaElementSource bug & silent-switch mute!)
+      if (!this.isMobile && this.ensureContext()) {
+        try {
+          this.mediaSource = this.ctx.createMediaElementSource(el);
+          this.mediaGain = this.ctx.createGain();
+          this.mediaGain.gain.value = this.toPerceptualGain(this.volume);
+
+          this.mediaSource.connect(this.analyser);
+          this.mediaSource.connect(this.mediaGain);
+          this.mediaGain.connect(this.ctx.destination);
+        } catch {
+          el.volume = this.toPerceptualGain(this.volume);
+        }
+      } else {
+        el.volume = this.toPerceptualGain(this.volume);
+      }
+
+      this.audioEl = el;
+      return el;
+    }
+
+    async start(isAutoplayAttempt = false) {
+      if (this.playing) return;
+
+      if (this.customUrl) {
+        // IMPORTANT: Call ctx.resume() & audioEl.play() SYNCHRONOUSLY inside user gesture (no await before play()!)
+        if (!this.isMobile && this.ensureContext() && this.ctx.state === "suspended") {
+          this.ctx.resume().catch(() => {});
+        }
+
+        const el = this.createAudioElement();
+
         try {
           const gainVal = this.toPerceptualGain(this.volume);
-          if (this.mediaGain) {
+          if (this.mediaGain && this.ctx) {
             this.mediaGain.gain.setTargetAtTime(gainVal, this.ctx.currentTime, 0.05);
           } else {
-            this.audioEl.volume = gainVal;
+            el.volume = gainVal;
           }
           if (
             !this.hasAppliedInitialSeek &&
             this.startAtSeconds > 0 &&
-            Number.isFinite(this.audioEl.duration) &&
-            this.startAtSeconds < this.audioEl.duration - 1
+            Number.isFinite(el.duration) &&
+            this.startAtSeconds < el.duration - 1
           ) {
-            this.audioEl.currentTime = this.startAtSeconds;
-            this.hasAppliedInitialSeek = true;
+            try {
+              el.currentTime = this.startAtSeconds;
+              this.hasAppliedInitialSeek = true;
+            } catch {}
           }
-          await this.audioEl.play();
-          if (this.ctx.state === "suspended") {
-            // AudioContext still locked before user gesture -> pause cleanly until click
-            this.audioEl.pause();
-            this.introLoop.active = false;
-            return;
+
+          // Synchronous play() call preserves iOS Safari / Android Chrome user-gesture activation!
+          const playPromise = el.play();
+          await playPromise;
+
+          // Re-check initial seek right after play() starts (iOS Safari only allows seeking once playback begins)
+          if (
+            !this.hasAppliedInitialSeek &&
+            this.startAtSeconds > 0 &&
+            Number.isFinite(el.duration) &&
+            this.startAtSeconds < el.duration - 1
+          ) {
+            try {
+              el.currentTime = this.startAtSeconds;
+              this.hasAppliedInitialSeek = true;
+            } catch {}
           }
+
+          if (!this.isMobile && this.ctx && this.ctx.state === "suspended") {
+            if (isAutoplayAttempt) {
+              el.pause();
+              this.introLoop.active = false;
+              return;
+            }
+            try { await this.ctx.resume(); } catch {}
+          }
+
           this.playing = true;
           if ("mediaSession" in navigator && this.trackMeta) {
             try {
@@ -1193,6 +1246,10 @@
       }
 
       if (isAutoplayAttempt) return;
+      if (!this.ensureContext()) return;
+      if (this.ctx.state === "suspended") {
+        try { await this.ctx.resume(); } catch {}
+      }
 
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
@@ -1444,7 +1501,11 @@
       }, Math.round(dur * 1000));
     }
 
-    async startIntroLoop(startSec = 441.08, endSec = 441.92, pauseBetweenMs = 1050, onRingState = null) {
+    async startIntroLoop(startSec = 440.95, endSec = 442.16, pauseBetweenMs = 1050, onRingState = null) {
+      // Mobile browsers strictly block unmuted autoplay before first tap; don't taint audio element on load!
+      if (this.isMobile) {
+        return false;
+      }
       if (this.introLoopTimer) {
         clearInterval(this.introLoopTimer);
         this.introLoopTimer = null;
