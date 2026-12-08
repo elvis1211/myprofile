@@ -1167,6 +1167,20 @@
       return el;
     }
 
+    // Pre-create & buffer the start of the MP3 in the background (without calling play())
+    // so tapping "Click to Answer" on mobile plays with ZERO network/buffer delay!
+    preload(initialSeekSec = null) {
+      if (!this.customUrl) return;
+      if (initialSeekSec !== null && Number.isFinite(Number(initialSeekSec))) {
+        this.startAtSeconds = Math.max(0, Number(initialSeekSec));
+        this.hasAppliedInitialSeek = false;
+      }
+      const el = this.createAudioElement();
+      try {
+        el.load();
+      } catch {}
+    }
+
     async start(isAutoplayAttempt = false) {
       if (this.playing) return;
 

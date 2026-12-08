@@ -433,18 +433,18 @@
       introSplash.classList.add("dismissed");
       requestAnimationFrame(() => profileCard.classList.add("entered"));
     } else {
-      // Attempt to start looping the opening calling segment immediately while waiting on intro splash
+      // Attempt to start looping the opening calling segment immediately while waiting on intro splash (desktop)
+      // On mobile, preload & pre-seek the audio element silently so tapping plays with ZERO delay!
       if (!previewEnding && introLoopCfg?.enabled) {
         const setSplashRinging = (ringing) => {
           introSplash.classList.toggle("is-ringing", Boolean(ringing));
         };
         bgmPlayer
           .startIntroLoop(
-            introLoopCfg.startSec ?? 0.08,
-            introLoopCfg.endSec ?? 0.68,
-            introLoopCfg.pauseBetweenMs ?? 550,
-            setSplashRinging,
-            introLoopCfg.ringDurationSec ?? 1.05
+            introLoopCfg.startSec ?? 440.95,
+            introLoopCfg.endSec ?? 442.16,
+            introLoopCfg.pauseBetweenMs ?? 1050,
+            setSplashRinging
           )
           .then((started) => {
             if (started) {
@@ -453,12 +453,15 @@
               audioToggleBtn.setAttribute("aria-pressed", "true");
               audioLabel.textContent = "BGM On";
             } else {
-              // Browser blocked unmuted autoplay before first gesture -> gentle fallback visual ring
+              // Browser blocked autoplay (or mobile) -> pre-buffer MP3 at pickup timestamp for 0ms tap response
               introSplash.classList.add("ring-fallback");
+              const pickupSec = introLoopCfg?.resumeAtSec ?? config.appearance.audioStartAtSeconds ?? 0.87;
+              bgmPlayer.preload(pickupSec);
             }
           });
       } else {
         introSplash.classList.add("ring-fallback");
+        bgmPlayer.preload(previewEnding ? 437 : (config.appearance.audioStartAtSeconds ?? 0.87));
       }
 
       introSplash.addEventListener("click", () => enterSite(true, true));
