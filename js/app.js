@@ -399,34 +399,63 @@
       }
     });
 
-    // 3. Intro Splash + Calling Intro Loop (loops 00:00 -> 00:10.7 while waiting until user clicks!)
+    // 3. Intro Splash + Incoming Call Ring (auto-rings on Desktop; plays 1 crisp real ring on Mobile tap -> pickup!)
     const introLoopCfg = config.appearance.introCallLoop;
+    let isAnsweringCall = false;
 
-    async function enterSite(withBurst = true, autoPlayBgm = true) {
+    async function finishEnterProfile(withBurst = true, autoPlayBgm = true) {
+      introSplash.classList.remove("is-ringing", "ring-fallback");
       introSplash.classList.add("dismissed");
       profileCard.classList.add("entered");
       if (withBurst) {
         sakuraEngine.burst(window.innerWidth / 2, window.innerHeight / 2, 34);
       }
       if (autoPlayBgm && config.appearance.autoPlayAudioOnEnter !== false) {
-        if (previewEnding) {
-          bgmPlayer.releaseIntroLoop(null);
-          bgmPlayer.seekToSeconds(437);
-          await bgmPlayer.start();
-        } else {
-          const pickupSec = introLoopCfg?.resumeAtSec ?? config.appearance.audioStartAtSeconds ?? 0.72;
-          const wasRinging = bgmPlayer.releaseIntroLoop(pickupSec);
-          if (!wasRinging && !bgmPlayer.playing) {
-            bgmPlayer.seekToSeconds(pickupSec);
-            await bgmPlayer.start();
-          }
-        }
+        const pickupSec = previewEnding
+          ? 437
+          : (introLoopCfg?.resumeAtSec ?? config.appearance.audioStartAtSeconds ?? 0.87);
+        bgmPlayer.seekToSeconds(pickupSec);
+        await bgmPlayer.start();
         if (bgmPlayer.playing) {
           audioToggleBtn.classList.add("playing");
           audioToggleBtn.setAttribute("aria-pressed", "true");
           audioLabel.textContent = "BGM On";
         }
       }
+    }
+
+    async function enterSite(withBurst = true, autoPlayBgm = true) {
+      if (isAnsweringCall) return;
+      isAnsweringCall = true;
+
+      const pickupSec = previewEnding
+        ? 437
+        : (introLoopCfg?.resumeAtSec ?? config.appearance.audioStartAtSeconds ?? 0.87);
+
+      const wasAlreadyRinging = bgmPlayer.releaseIntroLoop(pickupSec);
+
+      // If browser blocked autoplay before first tap (e.g. Mobile iOS/Android),
+      // play 1 full authentic ring.mp3 buzz right on tap (with vibrating button!), then pick up into the song!
+      if (
+        !wasAlreadyRinging &&
+        !previewEnding &&
+        autoPlayBgm &&
+        introLoopCfg?.enabled &&
+        config.appearance.autoPlayAudioOnEnter !== false
+      ) {
+        introSplash.classList.remove("ring-fallback");
+        const titleEl = introSplash.querySelector(".intro-title");
+        if (titleEl) titleEl.textContent = "ANSWERING...";
+        bgmPlayer.playOneRingThenCallback(
+          introLoopCfg.ringUrl || "./assets/ring.mp3",
+          pickupSec,
+          (ringing) => introSplash.classList.toggle("is-ringing", Boolean(ringing)),
+          () => finishEnterProfile(withBurst, autoPlayBgm)
+        );
+        return;
+      }
+
+      await finishEnterProfile(withBurst, autoPlayBgm);
     }
 
     if (!config.appearance.enableIntroSplash) {

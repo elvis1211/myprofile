@@ -1400,7 +1400,86 @@
       }
     }
 
+    // Mobile / Autoplay-blocked tap handler:
+    // Plays 1 crisp real ring.mp3 (1.22s) IMMEDIATELY on tap while silently unlocking ambient.mp3
+    // inside the same user gesture (required by iOS Safari!) so ambient.mp3 plays seamlessly right after!
+    playOneRingThenCallback(ringUrl = "./assets/ring.mp3", pickupSec = 0.87, onRingState = null, onDone = null) {
+      this.stopRingElement();
+
+      // 1) Unlock main BGM audio element synchronously inside the tap gesture (iOS Safari requirement!)
+      this.seekToSeconds(pickupSec);
+      const bgmEl = this.createAudioElement();
+      if (!this.isMobile && this.ensureContext() && this.ctx.state === "suspended") {
+        this.ctx.resume().catch(() => {});
+      }
+      try {
+        const prevMuted = bgmEl.muted;
+        bgmEl.muted = true;
+        const unlockP = bgmEl.play();
+        if (unlockP && typeof unlockP.then === "function") {
+          unlockP
+            .then(() => {
+              bgmEl.pause();
+              bgmEl.muted = prevMuted;
+              try {
+                if (Number.isFinite(bgmEl.duration) && pickupSec < bgmEl.duration - 1) {
+                  bgmEl.currentTime = pickupSec;
+                  this.hasAppliedInitialSeek = true;
+                }
+              } catch {}
+            })
+            .catch(() => {
+              bgmEl.muted = prevMuted;
+            });
+        } else {
+          bgmEl.pause();
+          bgmEl.muted = prevMuted;
+        }
+      } catch {}
+
+      // 2) Play dedicated 29KB ring.mp3 once synchronously inside the tap gesture
+      if (!this.ringEl) {
+        const r = new Audio(ringUrl);
+        r.playsInline = true;
+        r.setAttribute("playsinline", "");
+        r.setAttribute("webkit-playsinline", "");
+        r.preload = "auto";
+        r.loop = false;
+        this.ringEl = r;
+      }
+
+      const r = this.ringEl;
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        r.onended = null;
+        if (onRingState) onRingState(false);
+        if (onDone) onDone();
+      };
+
+      r.currentTime = 0;
+      r.volume = this.toPerceptualGain(this.volume);
+      r.onended = finish;
+
+      // Subtle Android physical phone vibration matching the 1.22s ring
+      try {
+        if (this.isMobile && navigator.vibrate) {
+          navigator.vibrate([260, 80, 260, 80, 260]);
+        }
+      } catch {}
+
+      if (onRingState) onRingState(true);
+      const p = r.play();
+      if (p && typeof p.catch === "function") {
+        p.catch(() => finish());
+      }
+      // Safety fallback timeout in case ended event is delayed
+      setTimeout(finish, 1450);
+    }
+
     releaseIntroLoop(resumeAtSec = null) {
+      const wasRinging = Boolean(this.introLoop.active);
       const cb = this.introLoop.onRingState;
       this.introLoop.active = false;
       this.introLoop.onRingState = null;
@@ -1409,7 +1488,7 @@
       if (resumeAtSec !== null) {
         this.seekToSeconds(resumeAtSec);
       }
-      return false; // Always lets enterSite() call bgmPlayer.start() cleanly on preloaded ambient.mp3
+      return wasRinging;
     }
 
     stop() {
