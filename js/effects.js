@@ -945,6 +945,8 @@
       this.introLoop = { active: false, pauseBetweenMs: 1050, onRingState: null };
       this.ringEl = null;
       this.introGapTimeout = null;
+      this.isSingleElRingActive = false;
+      this.knownDurationSec = this.parseDurationText(trackMeta?.durationText) || 447;
       const parsedVol = Number(volume);
       this.volume = Number.isFinite(parsedVol) ? Math.max(0, Math.min(1, parsedVol)) : 0.22;
       this.playing = false;
@@ -1025,27 +1027,55 @@
       }
     }
 
+    parseDurationText(text) {
+      if (!text || typeof text !== "string") return 0;
+      const parts = text.trim().split(":").map(Number);
+      if (parts.length === 2 && parts.every(Number.isFinite)) {
+        return parts[0] * 60 + parts[1];
+      }
+      return 0;
+    }
+
     getPlaybackState() {
-      if (this.audioEl && Number.isFinite(this.audioEl.duration) && this.audioEl.duration > 0) {
+      if (this.isSingleElRingActive) {
         return {
           hasAudio: true,
-          playing: this.playing && !this.audioEl.paused,
-          currentMs: this.audioEl.currentTime * 1000,
-          durationMs: this.audioEl.duration * 1000
+          playing: false,
+          currentMs: 0,
+          durationMs: this.knownDurationSec * 1000
         };
+      }
+      if (this.audioEl) {
+        const rawDur = this.audioEl.duration;
+        // Guard against iOS Safari reporting partial/tiny chunk duration (< 30s) while streaming a 7:27 MP3
+        const validDur = Number.isFinite(rawDur) && rawDur >= 30 ? rawDur : this.knownDurationSec;
+        const cur = Number.isFinite(this.audioEl.currentTime) ? this.audioEl.currentTime : 0;
+        const hasLoaded = this.playing || cur > 0 || (Number.isFinite(rawDur) && rawDur >= 30);
+        if (hasLoaded && validDur > 0) {
+          return {
+            hasAudio: true,
+            playing: this.playing && !this.audioEl.paused,
+            currentMs: Math.min(cur, validDur) * 1000,
+            durationMs: validDur * 1000
+          };
+        }
       }
       return {
         hasAudio: false,
         playing: this.playing,
         currentMs: 0,
-        durationMs: 0
+        durationMs: this.knownDurationSec * 1000
       };
     }
 
     seekToRatio(ratio) {
-      if (this.audioEl && Number.isFinite(this.audioEl.duration) && this.audioEl.duration > 0) {
-        const clamped = Math.max(0, Math.min(1, ratio));
-        this.audioEl.currentTime = clamped * this.audioEl.duration;
+      if (this.audioEl && !this.isSingleElRingActive) {
+        const rawDur = this.audioEl.duration;
+        const validDur = Number.isFinite(rawDur) && rawDur >= 30 ? rawDur : 0;
+        if (validDur > 0) {
+          const clamped = Math.max(0, Math.min(1, ratio));
+          this.audioEl.currentTime = clamped * validDur;
+        }
       }
     }
 
@@ -1105,6 +1135,8 @@
       el.loop = false;
       el.volume = this.isMobile ? this.toPerceptualGain(this.volume) : 1.0;
       el.addEventListener("ended", () => {
+        // Ignore ended event while temporarily playing ring.mp3 on the shared iOS mobile audio element
+        if (this.isSingleElRingActive) return;
         if (this.shouldLoop) {
           el.currentTime = 0;
           if (this.playing) {
@@ -1117,10 +1149,12 @@
       });
 
       const applyInitialOffset = () => {
+        if (this.isSingleElRingActive) return;
         if (
           !this.hasAppliedInitialSeek &&
           this.startAtSeconds > 0 &&
           Number.isFinite(el.duration) &&
+          el.duration >= 30 &&
           this.startAtSeconds < el.duration - 1
         ) {
           try {
@@ -1239,10 +1273,9 @@
           }
           return;
         } catch (err) {
-          if (isAutoplayAttempt || err?.name === "NotAllowedError") {
-            this.introLoop.active = false;
-            return;
-          }
+          // Never fall back to synthetic beeps when a real custom MP3 URL is configured
+          this.introLoop.active = false;
+          return;
         }
       }
 
@@ -1332,7 +1365,7 @@
     }
 
     isIntroLooping() {
-      return Boolean(this.introLoop && this.introLoop.active);
+      return Boolean((this.introLoop && this.introLoop.active) || this.isSingleElRingActive);
     }
 
     stopRingElement() {
@@ -1401,68 +1434,49 @@
     }
 
     // Mobile / Autoplay-blocked tap handler:
-    // Plays 1 crisp real ring.mp3 (1.22s) IMMEDIATELY on tap while silently unlocking ambient.mp3
-    // inside the same user gesture (required by iOS Safari!) so ambient.mp3 plays seamlessly right after!
+    // Uses ONE SINGLE HTMLAudioElement (this.audioEl) to play ring.mp3 first, then swaps .src to ambient.mp3!
+    // This is the official iOS Safari pattern: reusing the SAME user-unlocked <audio> element ALWAYS plays cleanly!
     playOneRingThenCallback(ringUrl = "./assets/ring.mp3", pickupSec = 0.87, onRingState = null, onDone = null) {
       this.stopRingElement();
 
-      // 1) Unlock main BGM audio element synchronously inside the tap gesture (iOS Safari requirement!)
-      this.seekToSeconds(pickupSec);
-      const bgmEl = this.createAudioElement();
+      const el = this.createAudioElement();
       if (!this.isMobile && this.ensureContext() && this.ctx.state === "suspended") {
         this.ctx.resume().catch(() => {});
       }
-      try {
-        const prevMuted = bgmEl.muted;
-        bgmEl.muted = true;
-        const unlockP = bgmEl.play();
-        if (unlockP && typeof unlockP.then === "function") {
-          unlockP
-            .then(() => {
-              bgmEl.pause();
-              bgmEl.muted = prevMuted;
-              try {
-                if (Number.isFinite(bgmEl.duration) && pickupSec < bgmEl.duration - 1) {
-                  bgmEl.currentTime = pickupSec;
-                  this.hasAppliedInitialSeek = true;
-                }
-              } catch {}
-            })
-            .catch(() => {
-              bgmEl.muted = prevMuted;
-            });
-        } else {
-          bgmEl.pause();
-          bgmEl.muted = prevMuted;
-        }
-      } catch {}
 
-      // 2) Play dedicated 29KB ring.mp3 once synchronously inside the tap gesture
-      if (!this.ringEl) {
-        const r = new Audio(ringUrl);
-        r.playsInline = true;
-        r.setAttribute("playsinline", "");
-        r.setAttribute("webkit-playsinline", "");
-        r.preload = "auto";
-        r.loop = false;
-        this.ringEl = r;
-      }
+      this.isSingleElRingActive = true;
+      this.playing = false;
 
-      const r = this.ringEl;
       let finished = false;
       const finish = () => {
         if (finished) return;
         finished = true;
-        r.onended = null;
+        el.removeEventListener("ended", onRingEnded);
+        this.isSingleElRingActive = false;
         if (onRingState) onRingState(false);
+
+        // Swap the SAME unlocked <audio> element directly back to ambient.mp3 at pickupSec (0.87s)!
+        this.startAtSeconds = Math.max(0, Number(pickupSec) || 0);
+        this.hasAppliedInitialSeek = false;
+        el.src = this.customUrl;
+        el.load();
+
         if (onDone) onDone();
       };
 
-      r.currentTime = 0;
-      r.volume = this.toPerceptualGain(this.volume);
-      r.onended = finish;
+      const onRingEnded = () => finish();
+      el.addEventListener("ended", onRingEnded, { once: true });
 
-      // Subtle Android physical phone vibration matching the 1.22s ring
+      // Load and play ring.mp3 synchronously inside the tap gesture
+      el.src = ringUrl;
+      el.currentTime = 0;
+      const gainVal = this.toPerceptualGain(this.volume);
+      if (this.mediaGain && this.ctx) {
+        this.mediaGain.gain.setTargetAtTime(gainVal, this.ctx.currentTime, 0.02);
+      } else {
+        el.volume = gainVal;
+      }
+
       try {
         if (this.isMobile && navigator.vibrate) {
           navigator.vibrate([260, 80, 260, 80, 260]);
@@ -1470,12 +1484,12 @@
       } catch {}
 
       if (onRingState) onRingState(true);
-      const p = r.play();
+      const p = el.play();
       if (p && typeof p.catch === "function") {
         p.catch(() => finish());
       }
-      // Safety fallback timeout in case ended event is delayed
-      setTimeout(finish, 1450);
+      // Safety fallback timeout matching the 1.22s ring duration
+      setTimeout(finish, 1400);
     }
 
     releaseIntroLoop(resumeAtSec = null) {
